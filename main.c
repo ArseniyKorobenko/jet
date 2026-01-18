@@ -5,7 +5,7 @@
 #include <immintrin.h>
 enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = signbit.
 #define pf printf
-#define D(a...)  printf(#a"=%lld\n",(long long)(a));
+#define D(a...) printf("%s=%lld\n",#a,(long long)(a));
 #define R return
 #define S(a...) #a
 #define AS(a,_...) {$(a){fprintf(stderr,"%s:%d: %s(): Assertion failed: %s ",\
@@ -36,19 +36,19 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 typedef int I AVX;
 typedef unsigned long long u64; typedef unsigned u;
 typedef unsigned short u16; typedef unsigned char u8,*S; typedef char C AVX;
-typedef float f,F AVX; typedef u64 A;
+typedef float e,E AVX; typedef u64 A;
 //Attt't000'0000'0000'oooo'oooo'oooo'0000'iiii'iiii'iiii'iiii'iiii'iiii'iiii'iiii
 //3210'9876'5432'1098'7654'3210'9876'5432'1098'7654'3210'9876'5432'1098'7654'3210
 #define xi x[i]
 #define ix (int)(u64)x
 #define tx (x>>59&15)
 #define ax (!(x>>63))
-#define ox (x>>36&0xfff) // index into M.y
+#define ox (x>>36&0xeff) // index into M.y
 #define px ((void*)M.a[ox])
 #define rx (M.a[ox]&63) // refcount-1
 #define nx ix
-#define xf (F)xi
-#define fx afi(ix)
+#define xe (E)xi
+#define ex aei(ix)
 #define xc ((char*)x)[i]
 #define cx (char)ix
 
@@ -57,11 +57,11 @@ typedef float f,F AVX; typedef u64 A;
 #define z(a,_) ({typeof(a)z=a;_;})
 #define $$(a,_) ({typeof(a)$=a;_;})
 #define yi y[i]
-#define yf (F)yi
+#define ye (E)yi
 #define y16 ((u16*)y)[i]
 #define y64 ((u64*)y)[i]
 #define yc ((C*)y)[i]
-#define fy x(y,fx)
+#define ey x(y,ex)
 #define iy x(y,ix)
 #define py x(y,px)
 #define ay x(y,ax)
@@ -87,11 +87,11 @@ A de(A x){$(!rx,rbkt(ibkt(tx,nx),(u64)px))M.y[ox]--;R x;} // TODO obj
 // v.c
 I*x,*y,*r; // NOT an A!
 u n,m;
-Z_ f afi(int x){R *(f*)&x;}
-Z_ int aif(f x){R *(int*)&x;}
+Z_ e aei(int x){R *(e*)&x;}
+Z_ int aie(e x){R *(int*)&x;}
 Z_ A tcast(u64 t,u64 x){AS(t!=Au1)R x&b(bz[t])|t<<59;}
 Z_ A ti(int x){R tcast(Ai32,x);}
-Z_ A tf(f x){R tcast(Af32,aif(x));}
+Z_ A te(e x){R tcast(Af32,aie(x));}
 #define sel(m,a,b) $$(m,$&(a)|~$&(b))
 #define lmin(x,y) sel(x<y,x,y)
 #define lmax(x,y) sel(x>y,x,y)
@@ -152,12 +152,12 @@ AVf(avxb,I,m?sel(yi,(int)c$[1],(int)*c$):sel(lik(y16),(int)c$[1],(int)*c$))
 AVf(vvb,I,$5(m-4,~xi&yi,~(xi^yi),xi&~yi,xi&yi,xi|yi)^(int)binv)
 AVf(avc,C,$3(m,cx+yc,cx-yc,cx*yc))
 AVf(vvc,C,$3(m,xc+yc,xc-yc,xc*yc))
-AVf(avi,I,$7(m,ix+yi,ix-yi,ix*yi,fx+yf,fx-yf,fx*yf,fx/yf)) // F->I is a bitcast
-AVf(vvi,I,$7(m,xi+yi,xi-yi,xi*yi,xf+yf,xf-yf,xf*yf,xf/yf))
+AVf(avi,I,$7(m,ix+yi,ix-yi,ix*yi,ex+ye,ex-ye,ex*ye,ex/ye)) // E->I is a bitcast
+AVf(vvi,I,$7(m,xi+yi,xi-yi,xi*yi,xe+ye,xe-ye,xe*ye,xe/ye))
 AVf(avbc,u64,lkc($3(m-4,cx<yc,cx==yc,cx>yc))^binv)
 AVf(vvbc,u64,lkc($3(m-4,xc<yc,xc==yc,xc>yc))^binv)
-AVf(avbi,u16,lki($6(m-4,ix<yi,ix==yi,ix>yi,fx<yf,fx==yf,fx>yf))^(u16)binv)
-AVf(vvbi,u16,lki($6(m-4,xi<yi,xi==yi,xi>yi,xf<yf,xf==yf,xf>yf))^(u16)binv)
+AVf(avbi,u16,lki($6(m-4,ix<yi,ix==yi,ix>yi,ex<ye,ex==ye,ex>ye))^(u16)binv)
+AVf(vvbi,u16,lki($6(m-4,xi<yi,xi==yi,xi>yi,xe<ye,xe==ye,xe>ye))^(u16)binv)
 A c(u t,A x){NI} // TODO
 void set(u M,u N,u Tr,I*X,I*Y,I*rr){m=M;n=N;tr=Tr;x=X;y=Y;r=rr;}
 #define CALL(f) ({A r=ma(tr,n),set(m,n,tr,px,py,pr);f();de(x);de(y);})
@@ -170,9 +170,9 @@ A dispatch(VV(*fs[]),u m,A x,A y){ // handle vv av aa
   u t=m==3?Af32:m<3?coerce_math(tx,ty):amax(tx,ty),tr=m<4?t:Au1;
   x=c(t,x);y=c(t,y);
   R fs? m+=3*(Af32==t),CALL(fs[t-1+3*(Au1==tr)-(Af32==t)]) // vv, av
-    :tr==Af32? tf($4(m,fx+fy,fx-fy,fx*fy,fx/fy)) // aa
+    :tr==Af32? te($4(m,ex+ey,ex-ey,ex*ey,ex/ey)) // aa
     :m<3? tcast(tr,$3(m,ix+iy,ix-iy,ix*iy))
-    :ti($3(m-4+3*(Af32==t),ix<iy,ix==iy,ix>iy,fx<fy,fx==fy,fx>fy))^!!binv;
+    :ti($3(m-4+3*(Af32==t),ix<iy,ix==iy,ix>iy,ex<ey,ex==ey,ex>ey))^!!binv;
 }
 A xav(u m,A x,A y){ VV(f)=avxb;
   $(ty==Au1,i(2,c$[i]=dispatch(0,m,x,ti(i))); // cache x * 0/1
@@ -186,13 +186,13 @@ A xvv(u m,A x,A y){R dispatch(VV(*[])={vvc,vvi,vvb,vvbc,vvbi},m,x,y);}
 u xxx(u m,A x,A y){ // arithmetic entry point
   $(ax&&ay,dispatch(0,m,x,y))
   $(ay,$(1==m,m=0;y=Af32==tx?x^~_:tcast(tx,-ix)) // x-y = (-y)+x
-       $(3==m,m=2;y=tf(1/x(c(Af32,y),fx))); // x/y = (1/y)*x
+       $(3==m,m=2;y=te(1/x(c(Af32,y),ex))); // x/y = (1/y)*x
        xav(m,y,x))
   $(ax,xav(m,y,x))xvv(m,y,x);
 }
 // reserved $ % : \t `
 // . is 3.5 or t.col   t.3? bad?
-I rng(void){static u64 r=12346;r^=r<<13;r^=r>>7;r^=r<<17;R r;}
+u64 rng(void){static u64 r=12346;r^=r<<13;r^=r>>7;r^=r<<17;R r;}
 // t=type r=refcount-1 j1j2=fn n=count+a=array i=1int
 typedef struct A_ A_,*A; struct A_{u8 t,r,pad[6];union{
   I i;J1(*j1);J2(*j2);struct{I n;u8 a[1];};};};
@@ -213,7 +213,7 @@ A show_(A x){char f[]="%_ ";f[1]="dcdf"[tx];
     (pf("\""),i(nx,pf("%c",i[(S)px])),pf("\"")),
     i(nx,pf(f,i[(u*)px])));
   pf("\n");R x;}
-char ops1[]="!?,@\\~&|/*+-<=>", ops2[]="<=>=!=**@@";
+char ops1[]="?,@\\~&|/*+-<=>", ops2[]="<=>=!=**@@..";
 char sym1[]=";#'().[]^{}\n`", sym2[]="-><<>>"; // ` is a placeholder because S() doesnt like '
 typedef enum {
   Kint=1, // x=value
@@ -224,7 +224,7 @@ typedef enum {
   // symbols are sym1+sym2[::2]-"\n"
   // K_end=Ksym+1,
 }Kind;
-u8 k2a[]={ [Kint]=Ai32, [Kstr]=Ach };
+// u8 k2a[]={ [Kint]=Ai32, [Kstr]=Ach };
 typedef struct { Kind k; I b,n,x; }Tok;
 struct { I n; Tok a[ZZ]; }qt;
 void tokenize(I n,u8*a,I repl){
@@ -281,7 +281,7 @@ A apply_a(A x,I n,A*a){$(xt==Aobj,$(!n,R ac(x)))AS(n<=1);$(!n,R x);A y=*a,r;
     NI)
   ;NI
 }
-A apply_(A x,I n,A*a){ R xt==Aj1||xt==Aj2?apply_f(x,n,a):tf(apply_a(x,n,a)); }
+A apply_(A x,I n,A*a){ R xt==Aj1||xt==Aj2?apply_f(x,n,a):te(apply_a(x,n,a)); }
 
 A next_value(u8*s){ A r=0;
   $(!tk.k, R 0)
@@ -305,12 +305,12 @@ A next_value(u8*s){ A r=0;
 }
 
 struct{I x,y;}ea;
-A eachize1(J1(f),A x){A r=0; $(ea.x,ea.x--;AS(xt==Aobj)r=r(xn,Aobj,rAi=eachize1(f,xAi)))R f(x);R tf(r); }
+A eachize1(J1(f),A x){A r=0; $(ea.x,ea.x--;AS(xt==Aobj)r=r(xn,Aobj,rAi=eachize1(f,xAi)))R f(x);R te(r); }
 A eachize2(J2(f),A x,A y){A r=0;
   $(ea.x, ea.x--;AS(xt==Aobj)
     $(ea.y, ea.y--;AS(yt==Aobj)AS(xn==yn) r=r(xn,Aobj,rAi=eachize2(f,xAi,yAi)))
     r=r(xn,Aobj,rAi=eachize2(f,xAi,y)))
-  $(ea.y, ea.y--;AS(yt==Aobj) r=r(yn,Aobj,rAi=eachize2(f,x,yAi)))R f(x,y);R tf(r);
+  $(ea.y, ea.y--;AS(yt==Aobj) r=r(yn,Aobj,rAi=eachize2(f,x,yAi)))R f(x,y);R te(r);
 }
 A call_op(u8*s,A f,A x){ A y,r=0;pc++;
   $(f->t==Aj1, r=eachize1(f->j1,x))
