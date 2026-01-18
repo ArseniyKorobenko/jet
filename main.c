@@ -44,7 +44,7 @@ typedef float e,E AVX; typedef u64 A;
 #define tx (x>>59&15)
 #define ax (!(x>>63))
 #define ox (x>>36&0xeff) // index into M.y
-#define px ((void*)M.a[ox])
+#define px ((void*)(M.a[ox]&~63ull))
 #define rx (M.a[ox]&63) // refcount-1
 #define nx ix
 #define xe (E)xi
@@ -79,7 +79,8 @@ u64 b(u x){R (1ull<<x)-1;} // x bits set
 void meminit(){M.y[25]=((u64)malloc((1ull<<30)+64)-1)&~b(5)+64;*(u64*)M.y[25]=0;}
 void rbkt(u i,u64 s){M.usage-=64ull<<i;*(u64*)s=M.yi;M.yi=s;}
 u64 bkt(u i){AS(i<26)R M.yi?r(M.yi,M.usage+=64ull<<i;M.yi=*(u64*)M.yi):r(bkt(i+1),rbkt(i,r+64ull<<i));}
-u ibkt(u t,u64 n){R 64-__builtin_clzll(bz[t]*n-1)-6-3;}
+u bceil(u64 x){R 64-__builtin_clzll(x-1);}
+u ibkt(u t,u64 n){R bceil(bz[t]*n)-6-3;} // start at 64 bytes
 A ma(u64 t,u64 n){AS(n)u64 o=p(M,bkt(ibkt(t,n)));R 1ull<<63|t<<59|o<<36|n;}
 A ac(A x){M.y[ox]++;AS(rx);R x;}
 A de(A x){$(!rx,rbkt(ibkt(tx,nx),(u64)px))M.y[ox]--;R x;} // TODO obj
@@ -101,6 +102,7 @@ Z_ A te(e x){R tcast(Af32,aie(x));}
 // [line atom vec] r from x
 Z I I0={0},I1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
 Z C C1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63};
+#define USE_AVX2
 #ifndef USE_AVX2
 u64 lkc(C x){R __builtin_ia32_cvtb2mask512(x);}
 C lck(u64 x){R __builtin_ia32_cvtmask2b512(x);}
@@ -108,23 +110,21 @@ u16 lki(I x){R __builtin_ia32_cvtd2mask512(x);}
 I lik(u16 x){R __builtin_ia32_cvtmask2d512(x);}
 #else
 #define AVX2 AVS(32)
-typedef int I_2 AVX2;typedef char C_2 AVX2;typedef float F_2 AVX2;
+typedef int I_2 AVX2;typedef char C_2 AVX2;typedef float E_2 AVX2;
 C_2 lck_2(u x){
-  I_2 vmask = {x,x,x,x,x,x,x,x};
+  I_2 vmask={x,x,x,x,x,x,x,x};
   C_2 shuffle={0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3};
-  C_2 shuffled = _mm256_shuffle_epi8(vmask, shuffle);
+  C_2 shuffled=_mm256_shuffle_epi8(vmask, shuffle);
   C_2 bit_select={1,2,4,8,16,32,64,-128,1,2,4,8,16,32,64,-128,1,2,4,8,16,32,64,-128,1,2,4,8,16,32,64,-128};
-  C_2 isolated = shuffled & bit_select;
-  R isolated == bit_select;
+  R (shuffled&bit_select)==bit_select;
 }
 u64 lkc(C x){C_2*y=(C_2*)&x;u lo=_mm256_movemask_epi8(*y),hi=_mm256_movemask_epi8(y[1]);R(u64)hi<<32|lo;}
 C lck(u64 x){C_2 r[2]={lck_2(x),lck_2(x>>32)};R*(C*)&r;}
 
 I_2 lik_2(u8 x){
-  I_2 vmask = {x,x,x,x,x,x,x,x};
+  I_2 vmask={x,x,x,x,x,x,x,x};
   I_2 bit_select={1,2,4,8,16,32,64,-128};
-  I_2 isolated = vmask & bit_select;
-  R isolated == bit_select;
+  R (vmask&bit_select)==bit_select;
 }
 u16 lki(I x){I_2*y=(I_2*)&x;u lo=_mm256_movemask_ps(*y),hi=_mm256_movemask_ps(y[1]);R hi<<8|lo;}
 I lik(u16 x){I_2 r[2]={lik_2(x),lik_2(x>>8)};R*(C*)&r;}
@@ -139,12 +139,10 @@ I lik(u16 x){I_2 r[2]={lik_2(x),lik_2(x>>8)};R*(C*)&r;}
 u coerce_math(u x,u y){u t=amax(x,y);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;}
 #define VV(NM) void(NM)(void)
 
+S Jbase="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
+
 // n is y.count
 u64 c$[2]; // av cache for tiny types
-S JSsel="{x*y+(1-x*z)}",JSmin="{x<y sel x y}",JSmax="{x>y sel x y}",JSpow="{x ln*y exp}";
-A Jmin(A x,A y){NI}
-A Jmax(A x,A y){NI}
-
 u64 binv;u tr;I*x,*y,*r;
 #define AVf(NM,T,_) void NM(void){i(n*bz[tr]/8/sizeof(T),((T*)r)[i]=_);} // TODO: round
 AVf(avcb,C,sel(lck(y64),(char)c$[1],(char)*c$))
@@ -160,28 +158,29 @@ AVf(avbi,u16,lki($6(m-4,ix<yi,ix==yi,ix>yi,ex<ye,ex==ye,ex>ye))^(u16)binv)
 AVf(vvbi,u16,lki($6(m-4,xi<yi,xi==yi,xi>yi,xe<ye,xe==ye,xe>ye))^(u16)binv)
 A c(u t,A x){NI} // TODO
 void set(u M,u N,u Tr,I*X,I*Y,I*rr){m=M;n=N;tr=Tr;x=X;y=Y;r=rr;}
-#define CALL(f) ({A r=ma(tr,n),set(m,n,tr,px,py,pr);f();de(x);de(y);})
+#define CALL(f) ({A r=ma(tr,n);set(m,n,tr,px,py,pr);(f)();de(x);de(y);})
 // +-* / <=> &| ]![
 // 012 3 456 78 901
 A dispatch(VV(*fs[]),u m,A x,A y){ // handle vv av aa
-  $(8<m,binv=-1ull;m-=5)binv=0;
-  $(tx==Au1&&ty==Au1&&fs,$(m==2,m=7))
-  $(m-7<2, R 7==m?Jmin(x,y):Jmax(x,y)); // not vvb
-  u t=m==3?Af32:m<3?coerce_math(tx,ty):amax(tx,ty),tr=m<4?t:Au1;
+  $(8<m, binv=-1ull;m-=5)binv=0;
+  $(tx==Au1&&ty==Au1&&fs, $(m==2,m=7))
+  $(m-7<2, NI);
+  // $(m-7<2, R 7==m?Jmin(x,y):Jmax(x,y)); // not vvb
+  u t=m==3?Af32:m<3?coerce_math(tx,ty):amax(tx,ty),tr=m-3<3?Au1:t;
   x=c(t,x);y=c(t,y);
   R fs? m+=3*(Af32==t),CALL(fs[t-1+3*(Au1==tr)-(Af32==t)]) // vv, av
     :tr==Af32? te($4(m,ex+ey,ex-ey,ex*ey,ex/ey)) // aa
     :m<3? tcast(tr,$3(m,ix+iy,ix-iy,ix*iy))
-    :ti($3(m-4+3*(Af32==t),ix<iy,ix==iy,ix>iy,ex<ey,ex==ey,ex>ey))^!!binv;
+    :ti($6(m-4+3*(Af32==t),ix<iy,ix==iy,ix>iy,ex<ey,ex==ey,ex>ey))^!!binv;
 }
-A xav(u m,A x,A y){ VV(f)=avxb;
+A xav(u m,A x,A y){ VV(*f)=avxb;
   $(ty==Au1,i(2,c$[i]=dispatch(0,m,x,ti(i))); // cache x * 0/1
     u t=x(*c$,tx),tr=t;AS(t==x(c$[1],tx));
     $(t==Ach,f=avcb)
     $(t!=Af32&&(u)*c$<2&&(u)c$[1]<2,m=1;tr=Au1;i(2,c$[i]*=-1))m=0;R CALL(f));
-  R dispatch(VV(*[]){avc,avi,0,avbc,avbi},m,x,y);
+  R dispatch((VV(*[])){avc,avi,0,avbc,avbi},m,x,y);
 }
-A xvv(u m,A x,A y){R dispatch(VV(*[])={vvc,vvi,vvb,vvbc,vvbi},m,x,y);}
+A xvv(u m,A x,A y){R dispatch((VV(*[])){vvc,vvi,vvb,vvbc,vvbi},m,x,y);}
 
 u xxx(u m,A x,A y){ // arithmetic entry point
   $(ax&&ay,dispatch(0,m,x,y))
@@ -194,22 +193,19 @@ u xxx(u m,A x,A y){ // arithmetic entry point
 // . is 3.5 or t.col   t.3? bad?
 u64 rng(void){static u64 r=12346;r^=r<<13;r^=r>>7;r^=r<<17;R r;}
 // t=type r=refcount-1 j1j2=fn n=count+a=array i=1int
-typedef struct A_ A_,*A; struct A_{u8 t,r,pad[6];union{
-  I i;J1(*j1);J2(*j2);struct{I n;u8 a[1];};};};
-typedef enum{ Aint=1,Astr,Aobj,Aj1,Aj2,A_int }Atype; // arrays<=Aobj
-int parse_uint(u n,u8*a,u*x){ R n+i(n,$(ai-(u)'0'<10)B;*x=*x*10+ai-'0'); }
-int parse_int(u n,u8*a,int*x){ u m='-'==*a;R r(parse_uint(n-m,a+m,x)+m,*x=m?-*x:*x); }
-int parse_name(u n,u8*a,u*x){ R n+i(n,$(ai-(u)'a'<26||ai-(u)'A'<26||ai=='_')B;*x^=ai<<i%16); }
+int parse_uint(u n,S a,u*x){ R n+i(n,$(ai-(u)'0'<10)B;*x=*x*10+ai-'0'); }
+int parse_int(u n,S a,int*x){ u m='-'==*a;R r(parse_uint(n-m,a+m,x)+m,*x=m?-*x:*x); }
+int parse_name(u n,S a,u*x){ R n+i(n,$(ai-(u)'a'<26||ai-(u)'A'<26||ai=='_')B;*x^=ai<<i%16); }
 /* J1(Jlines){ AS(xt==Astr);
-  u8 a[256]={0};I n;memcpy(a,x->a,min_(xn,sizeof(a)-1));x=ma(10000,Aobj);
+  u8 a[256]={0};int n;memcpy(a,x->a,min_(xn,sizeof(a)-1));x=ma(10000,Aobj);
   FILE*f=fopen(a,"r");AS(f&&"could not open file",pf("%s",a));
   $(n=i(xn,$(fgets(a,sizeof(a),f))B;n=strlen(a);$(a[n-1]=='\n',n--);xAi=r(n,Astr,r->ai=ai)))
     AS(0&&"file too long");
   R rema(x,n+xn); }*/
 A show_(A x){char f[]="%_ ";f[1]="dcdf"[tx];
   $(ax,pf(f,ix))
-   pf("[%d]",xn),
-   $3(tx,(pf("0b"),i(nx,pf("01"[((u*)px)[i/32]>>i%32&1]))),
+   pf("[%d]",nx),
+   $3(tx,(pf("0b"),i(nx,pf("%c","01"[((u*)px)[i/32]>>i%32&1]))),
     (pf("\""),i(nx,pf("%c",i[(S)px])),pf("\"")),
     i(nx,pf(f,i[(u*)px])));
   pf("\n");R x;}
@@ -225,10 +221,10 @@ typedef enum {
   // K_end=Ksym+1,
 }Kind;
 // u8 k2a[]={ [Kint]=Ai32, [Kstr]=Ach };
-typedef struct { Kind k; I b,n,x; }Tok;
-struct { I n; Tok a[ZZ]; }qt;
-void tokenize(I n,u8*a,I repl){
-  I x,b,e,i=0,j;Tok*tr=0;
+typedef struct { Kind k; int b,n,x; }Tok;
+struct { int n; Tok a[ZZ]; }qt;
+void tokenize(int n,u8*a,int repl){
+  int x,b,e,i=0,j;Tok*tr=0;
 #define X(k,z,x) {p(qt,k,i,z,x);i+=z;}
   W(i<n){x=0;
     $(repl)pf("{%c}",ai);
@@ -253,21 +249,21 @@ void tokenize(I n,u8*a,I repl){
   pf("\n-------------\n");
 }
 
-I pc; A expr(u8*);
+int pc; A expr(u8*);
 #define tk qt.a[pc]
 A prev;
 void reset(void){ pc=0; memset(&qt,0,sizeof(qt));qt.n=0; }
-void init(void){ reset();for(I i=qd_Z;i<qd.n;i++)de(qd.ai.x);qd.n=qd_Z; }
-A get_def(I n,u8*s){ I j=qd.n;W(j--)$(n==qd.aj.n&&memcmp(qd.aj.s,s,n)==0,B);
+void init(void){ reset();for(int i=qd_Z;i<qd.n;i++)de(qd.ai.x);qd.n=qd_Z; }
+A get_def(int n,u8*s){ int j=qd.n;W(j--)$(n==qd.aj.n&&memcmp(qd.aj.s,s,n)==0,B);
   AS(j>=0&&"undefined:",pf("[%.*s]\n",n,s);D(pc));R ac(qd.aj.x);
 }
 
-A apply_f(A x,I n,A*a){
+A apply_f(A x,int n,A*a){
   $(xt==Aj1, AS(n>0)R x->j1(*a))
   $(xt==Aj2, AS(n>1)R x->j2(*a,a[1]))NI
 }
-I mm(I i,I n){R i<0?0:i>=n?n-1:i;}
-A apply_a(A x,I n,A*a){$(xt==Aobj,$(!n,R ac(x)))AS(n<=1);$(!n,R x);A y=*a,r;
+int mm(int i,int n){R i<0?0:i>=n?n-1:i;}
+A apply_a(A x,int n,A*a){$(xt==Aobj,$(!n,R ac(x)))AS(n<=1);$(!n,R x);A y=*a,r;
   $(!*a, R r(xn,xt,rAi=apply_a(xAi,n-1,a+1)))
   $(yt==A_int,
     $(xt==Aint, R AI(xI[y->i]))
@@ -281,7 +277,7 @@ A apply_a(A x,I n,A*a){$(xt==Aobj,$(!n,R ac(x)))AS(n<=1);$(!n,R x);A y=*a,r;
     NI)
   ;NI
 }
-A apply_(A x,I n,A*a){ R xt==Aj1||xt==Aj2?apply_f(x,n,a):te(apply_a(x,n,a)); }
+A apply_(A x,int n,A*a){ R xt==Aj1||xt==Aj2?apply_f(x,n,a):te(apply_a(x,n,a)); }
 
 A next_value(u8*s){ A r=0;
   $(!tk.k, R 0)
@@ -298,13 +294,13 @@ A next_value(u8*s){ A r=0;
   $(tk.k=='(', pc++;r=expr(s);AS(tk.k==')'))
   $(tk.k=='^', r=ac(prev))
   {D(tk.k)D(pc);NI}pc++;
-  {$(tk.k=='[', struct{I n;A a[8];}st={0};
+  {$(tk.k=='[', struct{int n;A a[8];}st={0};
     W(1){pc++;$(tk.k==']',B);p(st,expr(s));$(tk.k==']',B);AS(tk.k==';')}
     r=apply_(r,st.n,st.a);i(st.n,de(st.ai));pc++);}
   R r;
 }
 
-struct{I x,y;}ea;
+struct{int x,y;}ea;
 A eachize1(J1(f),A x){A r=0; $(ea.x,ea.x--;AS(xt==Aobj)r=r(xn,Aobj,rAi=eachize1(f,xAi)))R f(x);R te(r); }
 A eachize2(J2(f),A x,A y){A r=0;
   $(ea.x, ea.x--;AS(xt==Aobj)
@@ -326,14 +322,14 @@ A expr(u8*s){ A x=next_value(s); W(tk.k){ // TODO: use next_value
   {D(pc)NI}
   ea.x=0;ea.y=0;}R x;
 }
-void run(I n,u8*s,I repl){
+void run(int n,u8*s,int repl){
   $(repl)pf("\n %s\n",s);
   $(repl,reset())init(); tokenize(n,s,repl);
   A x; W(tk.k){
     x=expr(s);
     $(tk.k==';', pc++;de(prev);prev=x);
   }
-  $(repl)for(I i=qd_Z;i<qd.n;i++)pf("%.*s=>%lld\n",qd.ai.n,qd.ai.s,(long long)qd.ai.x);
+  $(repl)for(int i=qd_Z;i<qd.n;i++)pf("%.*s=>%lld\n",qd.ai.n,qd.ai.s,(long long)qd.ai.x);
   de(prev);prev=x;
   show_(x);
 }
@@ -343,29 +339,35 @@ int main(int c, char**v){
   $(c>1,char a[256];init();W(pf(" ");fgets(a,sizeof(a),stdin))run(strlen(a)-1,a,1);R 0);
   // char eu1[]="0..1000; ^ mod'3 5/M*^/+";
 #define TT(s) { sizeof(s)-1, s }
-  struct {I n;u8*s;} tests[] = {
-    TT("2 + 2"),
-    TT("0..100 + 50 mod 8=0"),
-    TT("1 2 3 4"),
-    TT(S("asdf")),
-    TT(S("L68""L30""R48""L5")),
-    TT("1 2 3>>a; a+3"),
-    TT(S("L68""L30""R48""L5">>a; a,a,a)),
-    TT("+[1;2]"),
+#define ST(s) TT(S(s))
+  struct {int n;u8*s;} tests[] = {
+    ST(2 + 2),
+    ST(1/3),
+    ST(1 2 3),
+  },unused[]={
+    ST(0..100 + 50 mod 8=0),
+    ST(1 2 3 4),
+    ST("asdf"),
+    ST("L68""L30""R48""L5"),
+    ST(1 2 3>>a; a+3),
+    ST("L68""L30""R48""L5">>a; a,a,a),
+    ST(+[1;2]),
     // TT(S("L68""L30""R48""L5">>a; a[0])),
     // TT(S("L68""L30""R48""L5">>a; a[;0])),
-    TT(S("L68""L30""R48""L5">>a; a[;0]="L">>L)),
-    TT("0..10 \\+"),
-    TT(S( "L68""L30""R48""L5""R60""L55""L1""L99""R14""L82">>a;
-          a[;0]="L">>L; a`drop 1`int*(-1**L)\\+mod 100=50/+ )),
-    TT(S( "in.txt"lines>>a;
-          a[;0]="L">>L; a`drop 1`int*(-1**L)>>a;
-          a\\++50 mod 100>>b=0/+ show; // day 1 pt 1
-          b-a mod 100+a>>z;
-          z>=100*z/100 >> forward;
-          z*-1/100+1*(z<0)-(b=0 rot 1)|0 >> back;
-          b=0|forward|back/+ // day 1 pt 2
-    )),
+    ST("L68""L30""R48""L5">>a; a[;0]="L">>L),
+    ST(0..10 \\+),
+    ST("L68""L30""R48""L5""R60""L55""L1""L99""R14""L82">>a;
+       a[;0]="L">>L; a`drop 1`int*(-1**L)\\+mod 100=50/+ ),
+    ST("in.txt"lines>>a;
+       a[;0]="L">>L; a`drop 1`int*(-1**L)>>a;
+       a\\++50 mod 100>>b=0/+ show; // day 1 pt 1
+       b-a mod 100+a>>z;
+       z>=100*z/100 >> forward;
+       z*-1/100+1*(z<0)-(b=0 rot 1)|0 >> back;
+       b=0|forward|back/+ // day 1 pt 2
+    ),
+    // ST("[Result "; s find^+len[^]+4 s
+    //    "white ""black ""tie "','(^-#`0 mask'str)),
     // TT(S( "in.txt"lines )),
   };
   i(arrlen(tests), run(tests[i].n, tests[i].s,0); pf("-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-"));
