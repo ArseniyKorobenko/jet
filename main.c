@@ -19,7 +19,7 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 #define ar a[r]
 #define ai a[i]
 #define aj a[j]
-#define in(s,c) j(0,(I)sizeof(s)-1, $(s[j]==c,B))
+#define in(s,c) j(0,(int)sizeof(s)-1, $(s[j]==c,B))
 #define NI {AS(NOT_IMPLEMENTED);R 0;}
 #define Z_ static inline
 #define $(a,b...) if((a)){b;}else
@@ -182,12 +182,13 @@ A xav(u m,A x,A y){ VV(*f)=avxb;
 }
 A xvv(u m,A x,A y){R dispatch((VV(*[])){vvc,vvi,vvb,vvbc,vvbi},m,x,y);}
 
-u xxx(u m,A x,A y){ // arithmetic entry point
+A xxx(u m,A x,A y){ // arithmetic entry point
   $(ax&&ay,dispatch(0,m,x,y))
   $(ay,$(1==m,m=0;y=Af32==tx?x^~_:tcast(tx,-ix)) // x-y = (-y)+x
        $(3==m,m=2;y=te(1/x(c(Af32,y),ex))); // x/y = (1/y)*x
        xav(m,y,x))
   $(ax,xav(m,y,x))xvv(m,y,x);
+  NI;
 }
 // reserved $ % : \t `
 // . is 3.5 or t.col   t.3? bad?
@@ -242,7 +243,7 @@ void tokenize(int n,u8*a,int repl){
         X(in("\n",ai)?';':ai=='\''?'`':sym1[e+sizeof(sym1)-1],1,0))
     {pf("[[%c]]",ai);AS(0)}
     $(L(qt).k<Ktrail,$(!tr,tr=qt.a+qt.n-1;p(qt,L(qt));
-        qt.a[qt.n-2]=(Tok){.k=Ktrail,.b=L(qt).k,.n=1}){tr->x|=tr->b!=L(qt).k;tr->n++;})tr=0;
+        qt.a[qt.n-2]=(Tok){.k=Ktrail,.b=L(qt).k,.n=1}){tr->x|=(Kind)tr->b!=L(qt).k;tr->n++;})tr=0;
   }
   $(repl,R);
   i(qt.n,pf("\n[%d]\tk:%d\tb:%d\tn:%d\tx:%d",i,qt.ai.k,qt.ai.b,qt.ai.n,qt.ai.x));
@@ -253,7 +254,7 @@ int pc; A expr(u8*);
 #define tk qt.a[pc]
 A prev;
 void reset(void){ pc=0; memset(&qt,0,sizeof(qt));qt.n=0; }
-void init(void){ reset();for(int i=qd_Z;i<qd.n;i++)de(qd.ai.x);qd.n=qd_Z; }
+void init(void){ reset(); }// for(int i=qd_Z;i<qd.n;i++)de(qd.ai.x);qd.n=qd_Z; }
 A get_def(int n,u8*s){ int j=qd.n;W(j--)$(n==qd.aj.n&&memcmp(qd.aj.s,s,n)==0,B);
   AS(j>=0&&"undefined:",pf("[%.*s]\n",n,s);D(pc));R ac(qd.aj.x);
 }
