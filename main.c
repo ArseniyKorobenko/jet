@@ -94,41 +94,41 @@ Z_ A tcast(u64 t,u64 x){AS(t!=Au1)R x&b(bz[t])|t<<59;}
 Z_ A ti(int x){R tcast(Ai32,x);}
 Z_ A te(e x){R tcast(Af32,aie(x));}
 #define sel(m,a,b) $$(m,$&(a)|~$&(b))
-#define lmin(x,y) sel(x<y,x,y)
-#define lmax(x,y) sel(x>y,x,y)
-#define lmod(x,y) z(x%y,sel(z<0,z+y,z))
+#define vmin(x,y) sel(x<y,x,y)
+#define vmax(x,y) sel(x>y,x,y)
+#define vmod(x,y) z(x%y,sel(z<0,z+y,z))
 #define amin(x,y) (x<y?x:y)
 #define amax(x,y) (x>y?x:y)
 // [line atom vec] r from x
 Z I I0={0},I1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
 Z C C1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63};
-#define USE_AVX2
-#ifndef USE_AVX2
-u64 lkc(C x){R __builtin_ia32_cvtb2mask512(x);}
-C lck(u64 x){R __builtin_ia32_cvtmask2b512(x);}
-u16 lki(I x){R __builtin_ia32_cvtd2mask512(x);}
-I lik(u16 x){R __builtin_ia32_cvtmask2d512(x);}
+// #define USE_AVX512
+#ifdef USE_AVX512
+u64 vkc(C x){R __builtin_ia32_cvtb2mask512(x);} // c->k
+C vck(u64 x){R __builtin_ia32_cvtmask2b512(x);}
+u16 vki(I x){R __builtin_ia32_cvtd2mask512(x);}
+I vik(u16 x){R __builtin_ia32_cvtmask2d512(x);}
 #else
 #define AVX2 AVS(32)
 typedef int I_2 AVX2;typedef char C_2 AVX2;typedef float E_2 AVX2;
-C_2 lck_2(u x){
+C_2 vck_2(u x){
   I_2 vmask={x,x,x,x,x,x,x,x};
   C_2 shuffle={0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3};
   C_2 shuffled=_mm256_shuffle_epi8(vmask, shuffle);
   C_2 bit_select={1,2,4,8,16,32,64,-128,1,2,4,8,16,32,64,-128,1,2,4,8,16,32,64,-128,1,2,4,8,16,32,64,-128};
   R (shuffled&bit_select)==bit_select;
 }
-u64 lkc(C x){C_2*y=(C_2*)&x;u lo=_mm256_movemask_epi8(*y),hi=_mm256_movemask_epi8(y[1]);R(u64)hi<<32|lo;}
-C lck(u64 x){C_2 r[2]={lck_2(x),lck_2(x>>32)};R*(C*)&r;}
+u64 vkc(C x){C_2*y=(C_2*)&x;u lo=_mm256_movemask_epi8(*y),hi=_mm256_movemask_epi8(y[1]);R(u64)hi<<32|lo;}
+C vck(u64 x){C_2 r[2]={vck_2(x),vck_2(x>>32)};R*(C*)&r;}
 
-I_2 lik_2(u8 x){
+I_2 vik_2(u8 x){
   I_2 vmask={x,x,x,x,x,x,x,x};
   I_2 bit_select={1,2,4,8,16,32,64,-128};
   R (vmask&bit_select)==bit_select;
 }
-u16 lki(I x){I_2*y=(I_2*)&x;u lo=_mm256_movemask_ps(*y),hi=_mm256_movemask_ps(y[1]);R hi<<8|lo;}
-I lik(u16 x){I_2 r[2]={lik_2(x),lik_2(x>>8)};R*(C*)&r;}
-#endif // USE_AVX2
+u16 vki(I x){I_2*y=(I_2*)&x;u lo=_mm256_movemask_ps(*y),hi=_mm256_movemask_ps(y[1]);R hi<<8|lo;}
+I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
+#endif // USE_AVX512
 // #define ltx(t,x) __builtin_convertvector(t,x)
 // #define lpow(x,y) __builtin_elementwise_pow(x,y)
 // bit*bit=i32
@@ -137,25 +137,41 @@ I lik(u16 x){I_2 r[2]={lik_2(x),lik_2(x>>8)};R*(C*)&r;}
 // char*int=char
 // int*Int=Int
 u coerce_math(u x,u y){u t=amax(x,y);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;}
+
 #define VV(NM) void(NM)(void)
 
-S Jbase="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
+// TODO: sel typeconv
+S BaseLib="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
+#if 0
+ sort<<{x asc x}
+ ord<<{x asc asc}
+ in<<{x,y ord take len[x]-ord[x](x asc)}
+ // in<<{x,y ord take len[x]-ord[x](x asc);^y'eq'x sel^ -1} // TODO: rowwise sel
+ bin<<{y,x ord drop len[y]-ord[x]-1}
+ counts<<{x,x ord;^drop len[x]-(^take len[x])}
+ occ<<{x ord*2-(x,x ord take len[x])}
+ // TODO: chunk
+#endif
+
+// TODO: builtin range, where, eq, cmp, asc, ln, exp, at, cat, apply, cmp(tao)
 
 // n is y.count
 u64 c$[2]; // av cache for tiny types
 u64 binv;u tr;I*x,*y,*r;
 #define AVf(NM,T,_) void NM(void){i(n*bz[tr]/8/sizeof(T),((T*)r)[i]=_);} // TODO: round
-AVf(avcb,C,sel(lck(y64),(char)c$[1],(char)*c$))
-AVf(avxb,I,m?sel(yi,(int)c$[1],(int)*c$):sel(lik(y16),(int)c$[1],(int)*c$))
+// [atom vector] [bit char int/float], OutT
+// TODO: merge av and vv?
+AVf(avcb,C,sel(vck(y64),(char)c$[1],(char)*c$))
+AVf(avxb,I,m?sel(yi,(int)c$[1],(int)*c$):sel(vik(y16),(int)c$[1],(int)*c$))
 AVf(vvb,I,$5(m-4,~xi&yi,~(xi^yi),xi&~yi,xi&yi,xi|yi)^(int)binv)
 AVf(avc,C,$3(m,cx+yc,cx-yc,cx*yc))
 AVf(vvc,C,$3(m,xc+yc,xc-yc,xc*yc))
 AVf(avi,I,$7(m,ix+yi,ix-yi,ix*yi,ex+ye,ex-ye,ex*ye,ex/ye)) // E->I is a bitcast
 AVf(vvi,I,$7(m,xi+yi,xi-yi,xi*yi,xe+ye,xe-ye,xe*ye,xe/ye))
-AVf(avbc,u64,lkc($3(m-4,cx<yc,cx==yc,cx>yc))^binv)
-AVf(vvbc,u64,lkc($3(m-4,xc<yc,xc==yc,xc>yc))^binv)
-AVf(avbi,u16,lki($6(m-4,ix<yi,ix==yi,ix>yi,ex<ye,ex==ye,ex>ye))^(u16)binv)
-AVf(vvbi,u16,lki($6(m-4,xi<yi,xi==yi,xi>yi,xe<ye,xe==ye,xe>ye))^(u16)binv)
+AVf(avbc,u64,vkc($3(m-4,cx<yc,cx==yc,cx>yc))^binv)
+AVf(vvbc,u64,vkc($3(m-4,xc<yc,xc==yc,xc>yc))^binv)
+AVf(avbi,u16,vki($6(m-4,ix<yi,ix==yi,ix>yi,ex<ye,ex==ye,ex>ye))^(u16)binv)
+AVf(vvbi,u16,vki($6(m-4,xi<yi,xi==yi,xi>yi,xe<ye,xe==ye,xe>ye))^(u16)binv)
 A c(u t,A x){NI} // TODO
 void set(u M,u N,u Tr,I*X,I*Y,I*rr){m=M;n=N;tr=Tr;x=X;y=Y;r=rr;}
 #define CALL(f) ({A r=ma(tr,n);set(m,n,tr,px,py,pr);(f)();de(x);de(y);})
@@ -210,7 +226,7 @@ A show_(A x){char f[]="%_ ";f[1]="dcdf"[tx];
     (pf("\""),i(nx,pf("%c",i[(S)px])),pf("\"")),
     i(nx,pf(f,i[(u*)px])));
   pf("\n");R x;}
-char ops1[]="?,@\\~&|/*+-<=>", ops2[]="<=>=!=**@@..";
+char ops1[]="?,@\\~&|/*+-<=>", ops2[]="<=>=!=**@@";
 char sym1[]=";#'().[]^{}\n`", sym2[]="-><<>>"; // ` is a placeholder because S() doesnt like '
 typedef enum {
   Kint=1, // x=value
@@ -228,7 +244,7 @@ void tokenize(int n,u8*a,int repl){
   int x,b,e,i=0,j;Tok*tr=0;
 #define X(k,z,x) {p(qt,k,i,z,x);i+=z;}
   W(i<n){x=0;
-    $(repl)pf("{%c}",ai);
+    $(!repl,pf("{%c}",ai));
     $(ai==' ', i++;continue)
     $(ai=='-'&&(e=parse_int(20,a+i+1,&x)), X(Kint,e+1,-x))
     $(e=parse_int(20,a+i,&x), X(Kint,e,x))
@@ -255,42 +271,18 @@ int pc; A expr(u8*);
 A prev;
 void reset(void){ pc=0; memset(&qt,0,sizeof(qt));qt.n=0; }
 void init(void){ reset(); }// for(int i=qd_Z;i<qd.n;i++)de(qd.ai.x);qd.n=qd_Z; }
-A get_def(int n,u8*s){ int j=qd.n;W(j--)$(n==qd.aj.n&&memcmp(qd.aj.s,s,n)==0,B);
-  AS(j>=0&&"undefined:",pf("[%.*s]\n",n,s);D(pc));R ac(qd.aj.x);
-}
-
-A apply_f(A x,int n,A*a){
-  $(xt==Aj1, AS(n>0)R x->j1(*a))
-  $(xt==Aj2, AS(n>1)R x->j2(*a,a[1]))NI
-}
-int mm(int i,int n){R i<0?0:i>=n?n-1:i;}
-A apply_a(A x,int n,A*a){$(xt==Aobj,$(!n,R ac(x)))AS(n<=1);$(!n,R x);A y=*a,r;
-  $(!*a, R r(xn,xt,rAi=apply_a(xAi,n-1,a+1)))
-  $(yt==A_int,
-    $(xt==Aint, R AI(xI[y->i]))
-    $(xt==Astr, R r(1,Astr,r->ai=x->a[y->i]))
-    $(xt==Aobj, R apply_a(xA[y->i],n-1,a+1))
-    NI)
-  $(yt==Aint,
-    $(xt==Aint, R r(yn,xt,rIi=xI[mm(yIi,xn)]))
-    $(xt==Astr, R r(yn,xt,r->ai=x->a[mm(yIi,xn)]))
-    $(xt==Aobj, R r(yn,xt,rAi=apply_a(xA[mm(yIi,xn)],n-1,a+1)))
-    NI)
-  ;NI
-}
-A apply_(A x,int n,A*a){ R xt==Aj1||xt==Aj2?apply_f(x,n,a):te(apply_a(x,n,a)); }
 
 A next_value(u8*s){ A r=0;
   $(!tk.k, R 0)
   $(tk.k==Ktrail, AS(!tk.x&&"NYI");
     $(tk.n==1, pc++;R next_value(s))
-    $(tk.b==Kint, r=r(tk.n,k2a[tk.b],pc++;rIi=tk.x))
-    $(tk.b==Kstr, r=r(qt.a[pc++].n,Aobj,rAi=next_value(s));pc--)
+    //TODO: $(tk.b==Kint, r=r(tk.n,k2a[tk.b],pc++;rIi=tk.x))
+    // $(tk.b==Kstr, r=r(qt.a[pc++].n,Aobj,rAi=next_value(s));pc--)
     NI)
-  $(tk.k==Kid, r=get_def(tk.n,s+tk.b))
-  $(tk.k==Kint, r=AI(tk.x))
-  $(tk.k==Kstr, r=ma(tk.n,Astr);memcpy(r->a,s+tk.b,rn))
-  $(tk.k==Kop, r=ac(qd.a[tk.x].x))
+  // $(tk.k==Kid, r=get_def(tk.n,s+tk.b))
+  $(tk.k==Kint, r=ti(tk.x))
+  // $(tk.k==Kstr, r=ma(tk.n,Astr);memcpy(r->a,s+tk.b,rn))
+  // $(tk.k==Kop, r=ac(qd.a[tk.x].x))
   $(tk.k==';', R 0)
   $(tk.k=='(', pc++;r=expr(s);AS(tk.k==')'))
   $(tk.k=='^', r=ac(prev))
@@ -335,6 +327,32 @@ void run(int n,u8*s,int repl){
   show_(x);
 }
 
+#if 0
+  {x[;0]="L">>L; x`drop 1`int*(-1**L)\+mod 100=50/+}
+
+c f c ;                 1) :: tie 0
+x f r f c ;             2) x @@ (1) = "L" // L
+x f c f ;               3) x `drop 1 `int
+c f r ;                 4) -1 ** (2)
+r f r f F f c f c f F   5) (3) * (4) \ (+) mod 100 = 50 / (+)
+
+3+5+4+3+11=26 + 4 ends
+
+c c x f 2       :: 0 x [ 2] 
+c f = r         "L" = >> (1)
+x c f f         x 1 'drop 'int 
+c r f f         -1 (1) ** * 
+F f c f         (+) \ 100 mod 
+c f F f         50 = (+) /
+
+5+20=25
+
+void run_bytecode(int n,u8*s){
+
+}
+
+#endif
+
 int main(int c, char**v){
   pf("[[jet]]\n");
   $(c>1,char a[256];init();W(pf(" ");fgets(a,sizeof(a),stdin))run(strlen(a)-1,a,1);R 0);
@@ -367,6 +385,7 @@ int main(int c, char**v){
        z*-1/100+1*(z<0)-(b=0 rot 1)|0 >> back;
        b=0|forward|back/+ // day 1 pt 2
     ),
+    // A`{x match`y; ^=0/+>2 & (^counts<4) /+}B; ^ asc A take 10}
     // ST("[Result "; s find^+len[^]+4 s
     //    "white ""black ""tie "','(^-#`0 mask'str)),
     // TT(S( "in.txt"lines )),
