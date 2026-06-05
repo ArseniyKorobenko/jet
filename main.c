@@ -71,7 +71,7 @@ typedef float e,E AVX; typedef u64 A;
 #define i(n,_) ({u i=0,$i=n;while(i<$i){_;i++;}i-$i;})
 #define j(b,n,_) ({u j=b,$j=n;while(j<$j){_;j++;}j-$j;})
 // sizes 32b .. 1gb (1<<5 .. 1<<30)
-struct{u64 y[26];u64 usage,a[1<<12];u n;}M; // y = ptr|rc (ptr%32==0)
+struct{u64 y[26];u n;u64 usage,a[1<<12];}M; // y = ptr|rc (ptr%32==0)
 enum{Au1,Ach,Ai32,Af32};
 u64 bz[]={[Au1]=1,8,32,32}; // bitsize
 u64 b(u x){R (1ull<<x)-1;} // x bits set
@@ -208,7 +208,6 @@ A xxx(u m,A x,A y){ // arithmetic entry point
 }
 // reserved $ % : \t `
 // . is 3.5 or t.col   t.3? bad?
-u64 rng(void){static u64 r=12346;r^=r<<13;r^=r>>7;r^=r<<17;R r;}
 // t=type r=refcount-1 j1j2=fn n=count+a=array i=1int
 int parse_uint(u n,S a,u*x){ R n+i(n,$(ai-(u)'0'<10)B;*x=*x*10+ai-'0'); }
 int parse_int(u n,S a,int*x){ u m='-'==*a;R r(parse_uint(n-m,a+m,x)+m,*x=m?-*x:*x); }
@@ -276,13 +275,13 @@ A next_value(u8*s){ A r=0;
   $(!tk.k, R 0)
   $(tk.k==Ktrail, AS(!tk.x&&"NYI");
     $(tk.n==1, pc++;R next_value(s))
-    //TODO: $(tk.b==Kint, r=r(tk.n,k2a[tk.b],pc++;rIi=tk.x))
-    // $(tk.b==Kstr, r=r(qt.a[pc++].n,Aobj,rAi=next_value(s));pc--)
+    $(tk.b==Kint, r=r(tk.n,k2a[tk.b],pc++;rIi=tk.x))
+    $(tk.b==Kstr, r=r(qt.a[pc++].n,Aobj,rAi=next_value(s));pc--)
     NI)
-  // $(tk.k==Kid, r=get_def(tk.n,s+tk.b))
+  $(tk.k==Kid, r=get_def(tk.n,s+tk.b))
   $(tk.k==Kint, r=ti(tk.x))
-  // $(tk.k==Kstr, r=ma(tk.n,Astr);memcpy(r->a,s+tk.b,rn))
-  // $(tk.k==Kop, r=ac(qd.a[tk.x].x))
+  $(tk.k==Kstr, r=ma(tk.n,Astr);memcpy(r->a,s+tk.b,rn))
+  $(tk.k==Kop, r=ac(qd.a[tk.x].x))
   $(tk.k==';', R 0)
   $(tk.k=='(', pc++;r=expr(s);AS(tk.k==')'))
   $(tk.k=='^', r=ac(prev))
@@ -335,6 +334,12 @@ x f r f c ;             2) x @@ (1) = "L" // L
 x f c f ;               3) x `drop 1 `int
 c f r ;                 4) -1 ** (2)
 r f r f F f c f c f F   5) (3) * (4) \ (+) mod 100 = 50 / (+)
+
+cfc;    1) :: tie 0
+xfpfc;  2) x @@ (pop) = "L"
+cfp;    3) -1 ** (pop)
+xfcffpfFfcfcfF;  4) x `drop 1 `int * (pop) \ (+) mod 100 = 50 / (+)
+25
 
 3+5+4+3+11=26 + 4 ends
 
