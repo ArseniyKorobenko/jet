@@ -11,7 +11,9 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 #define AS(a,_...) {$(a){fprintf(stderr,"%s:%d: %s(): Assertion failed: %s ",\
   __FILE__,__LINE__,__func__,#a);_;pf("\n");*(volatile int*)0=0;}}
 #define L(q) q.a[q.n-1] // last
-#define p(q,b...) ({q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
+#define Vec(T,N) struct{int n;T (a[N]);}
+#define p(q,b...) ({AS(q.n<arrlen(q.a)q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
+#define pop(q) ({AS(q.n>0;q.a[--q.n];})
 #define B break;
 #define W(a...) while(({a;}))
 #define arrlen(a) (sizeof((a))/sizeof(*(a)))
@@ -150,38 +152,122 @@ I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
 // int*Int=Int
 u coerce_math(u x,u y){u t=amax(x,y);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;}
 
-//======================================================//
-typedef struct Tac{ u op,x,y,rc; };
-struct{Tac a[1024];int n}qi;
-typedef enum{
-  Kint=1,
-  Kid,
-  Kop,
-  Ksym,
-}
-typedef struct Tok{ Kind k;int b,n,x; } // kind, begin, length, extra
-// op,arity
 
+// TODO: sel typeconv
+S BaseLib="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
+#if 0
+ eq<<{x cmp y=0}
+ sort<<{x asc x}
+ ord<<{x asc asc}
+ in<<{x,y ord take len[x]-ord[x](x asc)}
+ // in<<{x,y ord take len[x]-ord[x](x asc);^y'eq'x sel^ -1} // TODO: rowwise sel
+ bin<<{y,x ord drop len[y]-ord[x]-1}
+ counts<<{x,x ord;^drop len[x]-(^take len[x])}
+ occ<<{x ord*2-(x,x ord take len[x])}
+ // TODO: chunk
+#endif
+
+// n is y.count
+u64 c$[2]; // av cache for tiny types
+u64 binv;u tr;I*x,*y,*r;
+#define AVf(NM,T,_) void NM(void){i(n*bz[tr]/8/sizeof(T),((T*)r)[i]=_);} // TODO: round
+// [atom vector] [bit char int/float], OutT
+// TODO: merge av and vv?
+AVf(avcb,C,sel(vck(y64),(char)c$[1],(char)*c$))
+AVf(avxb,I,m?sel(yi,(int)c$[1],(int)*c$):sel(vik(y16),(int)c$[1],(int)*c$))
+AVf(vvb,I,$5(m-4,~xi&yi,~(xi^yi),xi&~yi,xi&yi,xi|yi)^(int)binv)
+AVf(avc,C,$3(m,cx+yc,cx-yc,cx*yc))
+AVf(vvc,C,$3(m,xc+yc,xc-yc,xc*yc))
+AVf(avi,I,$7(m,ix+yi,ix-yi,ix*yi,ex+ye,ex-ye,ex*ye,ex/ye)) // E->I is a bitcast
+AVf(vvi,I,$7(m,xi+yi,xi-yi,xi*yi,xe+ye,xe-ye,xe*ye,xe/ye))
+AVf(avbc,u64,vkc($3(m-4,cx<yc,cx==yc,cx>yc))^binv)
+AVf(vvbc,u64,vkc($3(m-4,xc<yc,xc==yc,xc>yc))^binv) // TODO: x>y=y<x
+AVf(avbi,u16,vki($6(m-4,ix<yi,ix==yi,ix>yi,ex<ye,ex==ye,ex>ye))^(u16)binv)
+AVf(vvbi,u16,vki($6(m-4,xi<yi,xi==yi,xi>yi,xe<ye,xe==ye,xe>ye))^(u16)binv)
+A c(u t,A x){NI} // TODO
+void set(u M,u N,u Tr,I*X,I*Y,I*rr){m=M;n=N;tr=Tr;x=X;y=Y;r=rr;}
+#define CALL(f) ({A r=ma(tr,n);set(m,n,tr,px,py,pr);(f)();de(x);de(y);})
+// +-* / <=> &| ]![
+// 012 3 456 78 901
+A dispatch(VV(*fs[]),u m,A x,A y){ // handle vv av aa
+  $(8<m, binv=-1ull;m-=5)binv=0;
+  $(tx==Au1&&ty==Au1&&fs, $(m==2,m=7)) //b*b=&
+  $(m-7<2, NI); // TODO min max
+  // $(m-7<2, R 7==m?Jmin(x,y):Jmax(x,y)); // not vvb
+  u t=m==3?Af32:m<3?coerce_math(tx,ty):amax(tx,ty),tr=m-3<3?Au1:t;
+  x=c(t,x);y=c(t,y);
+  R fs? m+=3*(Af32==t),CALL(fs[t-1+3*(Au1==tr)-(Af32==t)]) // vv, av
+    :tr==Af32? te($4(m,ex+ey,ex-ey,ex*ey,ex/ey)) // aa
+    :m<3? tcast(tr,$3(m,ix+iy,ix-iy,ix*iy))
+    :ti($6(m-4+3*(Af32==t),ix<iy,ix==iy,ix>iy,ex<ey,ex==ey,ex>ey))^!!binv;
+}
+A xav(u m,A x,A y){ VV(*f)=avxb;
+  $(ty==Au1,i(2,c$[i]=dispatch(0,m,x,ti(i))); // cache x * 0/1
+    u t=x(*c$,tx),tr=t;AS(t==x(c$[1],tx));
+    $(t==Ach,f=avcb)
+    $(t!=Af32&&(u)*c$<2&&(u)c$[1]<2,m=1;tr=Au1;i(2,c$[i]*=-1))m=0;R CALL(f));
+  R dispatch((VV(*[])){avc,avi,0,avbc,avbi},m,x,y);
+}
+A xvv(u m,A x,A y){R dispatch((VV(*[])){vvc,vvi,vvb,vvbc,vvbi},m,x,y);}
+
+A arith(u m,A x,A y){ // arithmetic entry point
+  $(ax&&ay,dispatch(0,m,x,y))
+  $(ay,$(1==m,m=0;y=Af32==tx?x^~_:tcast(tx,-ix)) // x-y = (-y)+x
+       $(3==m,m=2;y=te(1/x(c(Af32,y),ex))); // x/y = (1/y)*x
+       xav(m,y,x))
+  $(ax,xav(m,y,x))xvv(m,y,x);
+  NI;
+}
+
+//======================================================//
 #if 0
 program = (stmt? ;)* stmt?
 stmt = expr // TODO: | target "<<" expr
 expr = atom | expr op1 | expr op2 atom | expr ">>" target
 atom = ident | literal | call | array | block | fn
-// could have stmts only at function scope..
+// could maybe have stmts only at function scope?
 call = atom "[" (stmt? ;)* stmt? "]"
 array = "(" (stmt ;)+ stmt? ")"
 block = "(" stmt ")"
 fn = "{" ( (target ;)* target? "->" )? (stmt? ;)* stmt? "}"
-target = ident // TODO
+target = ident // assignment target. // TODO: unpacking
 literal = 
 ident = 
-op1 =
-op2 =
+op1 = atom  if arity=1
+op2 = atom  if arity=2
 #endif
+
+typedef struct Tac{ u op,x,y,rc; };
+Vec(Tac,1000)qi;
+typedef enum{ Kint=1, Kid, Kop, Ksym, }
+typedef struct Tok{ Kind k;int b,n,x; } // kind, begin, length, extra
+// op,arity
+//
+//
+// Q: 
+// - how to store tokens
+// - how to store tac
+// - how to store user-defined function calls (arity 1/2)
+// - how to inline
+// - how to store calls arity 3+ and array packing
 
 int main(void){init_mem();
   u8 s[]="a+5>a+6+((2+(a>a+1>a)>a)+a)+a";
   int n=sizeof(s)-1;
+}
+#define V(NM) void NM(void)
+#define tk qt.a[pc] // current token
+#define next qt.a[pc++]
+V($stmt){ R $expr(); }
+V($expr){
+  u x=$atom();
+  W(1){
+  $(tk=='>',next;assign($target()))
+  {
+    Op op=$op();
+    $(op==Kop)
+    $(op.arity==1,OUT())
+  }
 }
 Val atom(){
   $(k==Kid,
@@ -208,4 +294,85 @@ Val cmp(){
     NI;
   }
 }
+//=====BYTECODE=====//
+#if 0
+| x op2 y  // builtin
+| x op1
+| x (call|n) f y z ..n // n=8
+| x pack [int n] y x ..n
+f[a;b;c;d;e;f;g;h]
+#endif
+// prim(m,x,y)
+
+// potential: (53 total)
+// let's reserve 200
+// *pow *sign sin *cos *tan atan2 floor ceil round mod len shape sel
+// *last rev flat *box *tie base decode T *key reshape take drop rot shift
+// *class *occ *counts *in *bin *dedup find maskfind
+// group win? parts
+// shuf deal[n] *choose[n] roll // side effects!
+// while repeat whiles repeats assert
+// split *join *translate
+// multidim-range
+// typing stuff
+
+enum Builtin{
+  OP2=0,
+  OP1=100, // op2 < OP1 <= op1
+  OPS=200, //  op1 <= OPS
+  OP_PACK=201,
+  OP_CALL=255-7, // +0..7 (not counting x&f)
+}
+
+// ? asc desc ln exp
+// 1 2   3    4  5
+op1(m,x,y){
+
+}
+// +-* / <=> &| ]![ ~ , @ @@ cmp \
+// 012 3 456 78 901 2 3 4 5  6   8
+op(m,x,y){
+  
+}
+A builtin(u m,A x,A y){
+  $(m<12,R arith(m,x,y))
+}
+// frame st.a: [args registers (a]rgs registers a)
+// A sources: constants, args, registers, x
+// Afn: index into functions
+/// nargs nconsts nregs constants,bytecode
+typedef struct{ u8 na;u16 nc,nr;A a[]; }Code;
+Vec(A,1000)qs; // stack
+Vec(struct{},1000)qc; // callstack
+Vec(u64,10000)qf; // functions
+void run(b){
+  sp=qs.n;
+  A a;
+  pc=0;
+  a=fetch_A();
+  op=op();
+  $(OPS>=op,a=builtin(op,a,OP1>op?fetch_A():0))
+  $(OP_PACK==op,a=r(ma(Aob,fetch_int()),A*p=pr;*++p=TODO(a);i(nr-1,p[i]=fetch_A())))
+  $(OP_CALL>=op,u n=op&7;A x=fetch_A();$(tx==Afn,
+    i(n,p(qs,fetch_A));
+        ))
+  NI;
+
+  i(op-OPS,
+
+  // call 1
+  // call 2
+  // call n
+  // 
+  call_fn(chunk,)
+}
+f(){
+
+$(op=='.')
+$(op=='/'&&yfn)
+$(op=='/'
+  dyadic()
+  monadic()
+}
+// TODO: mark things static
 // vi: ts=2
