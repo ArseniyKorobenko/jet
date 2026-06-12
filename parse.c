@@ -95,9 +95,11 @@ typedef int I_2 AVX2; typedef char C_2 AVX2; typedef float E_2 AVX2;
 #define amax(x,y) (x>y?x:y)
 // sizes 64b .. 1gb (1<<6 .. 1<<30) - first few y's unused
 struct{u64 n,usage,y[30],a[1<<12];}M; // y = ptr|rc (ptr%32==0)
-enum{Au1,Ach,Ai32,Af32,Aob};
-u64 bz[]={[Au1]=1,8,32,32,64}; // bitsize
-u coerce_math(u x,u y){u t=amax(x,y);AS(t-Aob);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;}
+//   vec any any  any  vec
+enum{Au1,Ach,Ai32,Af32,Aob}; // CHECK:Aty
+// Au1[n] = 1&px[i/n]>>i%n
+u64 bz[]={[Au1]=1,8,32,32,64}; // bitsize CHECK:Aty
+u coerce_math(u x,u y){u t=amax(x,y);AS(t-Aob);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;} // CHECK:Aty
 u64 b(u x){R (1ull<<x)-1;} // x bits set
 u64 bitceil(u64 x, u y){R (x+b(y))&~b(y);} // round up to 2**y
 u bitlog(u64 x){R x?64-__builtin_clzll(x-1):0;} // min r: x <= 2**r 
@@ -119,7 +121,7 @@ u n,m;
 // result type comes first
 Z_ e aei(int x){R *(e*)&x;}
 Z_ int aie(e x){R *(int*)&x;}
-Z_ A tcast(u64 t,u64 x){AS(t!=Au1)AS(t<b(4))R x&b(bz[t])|t<<59;}
+Z_ A tcast(u64 t,u64 x){AS(t!=Aob)AS(t<b(4))R x&b(bz[t])|(t+2*(t==Au1)<<59;}
 Z_ A ti(int x){R tcast(Ai32,x);}
 Z_ A te(e x){R tcast(Af32,aie(x));}
 Z I I0={0},I1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};Z C_4 C0_4={0};
@@ -134,7 +136,7 @@ I viget(void*p,I i,u sz){R __builtin_ia32_gathersiv16si(I0,p,i,-1,sz);}
 L vlget(void*p,I_2 i){R __builtin_ia32_gathersiv8di(I0,p,i,-1,8);}
 C_4 vlow(I x){R __builtin_ia32_pmovdb512_mask(x,C0_4,-1);}
 /*C vcget(void*p,I*x){C_4 r[4];i(4,ri=vlow(viget(p,xi)));R*(C*)r;}*/
-#else
+#else // TODO get good versions from pc
 C_2 vck_2(u x){
   I_2 vmask={x,x,x,x,x,x,x,x};
   C_2 shuffle={0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3};
@@ -160,6 +162,19 @@ I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
 // char*char=i32
 // char*int=char
 // int*Int=Int
+
+A at(A x,A y){AS(!ax);
+  $(ay,AS(Ai32==ty);R tx==Aob?((A*)px)[iy]:tcast(tx,y(iy*bz[tz],((u*)px)[y/32]>>y%32)));
+  $(Aob==ty,R r(ma(Aob,ny);i(ny,rAi=at(x,yAi))));
+  $(Au1==ty,NI)
+  $(Ai32==ty,n=ny;tr=ty;R CALL(VV(*[]){atb,atc,ati,ati,atl}[tx])) // CHECK:Aty
+  NI
+}
+// is 1[1 2 3] legal? otherwise how to do first?
+A app(A x,u n,A a[n]){AS(n);A y=*a;
+  x=at(x,y);$(1==n,R x)$(ay,R app(x,n-1,a+1))
+  $(Aob==tx,i(nx,xAi=app(xAi,n-1,a+1)))NI;R x;
+}
 
 
 // TODO: sel typeconv
@@ -198,10 +213,11 @@ AVf(atb,u16,vki(viget(x,yi/32)<<31-yi%32))
 
 A c(u t,A x){NI} // TODO
 void set(u M,u N,u Tr,I*X,I*Y,I*rr){m=M;n=N;tr=Tr;x=X;y=Y;r=rr;}
-#define CALL(f) ({A r=ma(tr,n);set(m,n,tr,px,py,pr);(f)();de(x);de(y);})
+#define CALL(f) r(ma(tr,n);set(m,n,tr,px,py,pr);(f)();de(x);de(y))
 // +-* / <=> &| ]![
 // 012 3 456 78 901
-A dispatch(VV(*fs[]),u m,A x,A y){ // handle vv av aa
+#define VV(n) void(n)(void)
+A dispatch(VV(*fs[]),u m,A x,A y){ // handle vv av aa CHECK:Aty
   $(8<m, binv=-1ull;m-=5)binv=0;
   $(tx==Au1&&ty==Au1&&fs, $(m==2,m=7)) //b*b=&
   $(m-7<2, NI); // TODO min max
@@ -393,36 +409,5 @@ $(op=='/'
   dyadic()
   monadic()
 }
-
-A at(A x,A y){u o=Aob==ty;
-  R r(ma(o?Aob:tx,ny);$(!o,
-    $(Au1==ty,NI)
-    $(Ai32==ty,
-
-      )
-    NI
-  )i(ny,rAi=at(x,yAi)));
-}
-
-// is 1[1 2 3] legal?
-// otherwise how to do first?
-A app(A x,u n,A a[n]){AS(n);A y=*a;
-  x=at(x,y);$(1==n,R x)$(ay,R app(x,n-1,a+1))
-  $(Aob==tx,i(nx,xAi=app(xAi,n-1,a+1)))NI;R x;}
-#if 0
-
-ny==0?x
-apply(A x,n,A*y){
-  !n?x:1==n?at(x,*y)
-}
-
-a[4;6;3;3]
-a[4;2;10;1]
-x[1 3 4 3;5 6;1 1 1 1 2 2 2 3 3 3;1]
-
-x=a[1343]
-x'[56]'[111..]'[1]
-#endif
-
 // TODO: mark things static
 // vi: ts=2
