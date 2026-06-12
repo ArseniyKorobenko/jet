@@ -10,9 +10,9 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 #define S(a...) #a
 #define AS(a,_...) {$(a){fprintf(stderr,"%s:%d: %s(): Assertion failed: %s ",\
   __FILE__,__LINE__,__func__,#a);_;pf("\n");*(volatile int*)0=0;}}
-#define L(q) q.a[q.n-1] // last
+#define q(q) q.a[q.n-1] // last
 #define Vec(T,N) struct{int n;T (a[N]);}
-#define p(q,b...) ({AS(q.n<arrlen(q.a)q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
+#define p(q,b...) ({AS(q.n<arrlen(q.a))q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
 #define pop(q) ({AS(q.n>0;q.a[--q.n];})
 #define B break;
 #define W(a...) while(({a;}))
@@ -35,12 +35,14 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 
 #define AVS(n) __attribute((vector_size(n),aligned(1)))
 #define AVX AVS(64)
+#define AVX2 AVS(32)
 // TODO: rename masks to 'b'
 // types: i=int u=unsigned c=char e=float k/b=mask
-typedef int I AVX;
-typedef unsigned long long u64; typedef unsigned u;
-typedef unsigned short u16; typedef unsigned char u8,*S; typedef char C AVX;
-typedef float e,E AVX; typedef u64 A;
+typedef int I AVX,I_2 AVX2; typedef long long L AVX; typedef char C AVX,C_2 AVX2,C_4 AVS(16);
+typedef float e,E AVX,E_2 AVX2;
+typedef unsigned long long u64,A; typedef unsigned u;
+typedef unsigned short u16; typedef unsigned char u8,*S;
+typedef int I_2 AVX2; typedef char C_2 AVX2; typedef float E_2 AVX2;
 //Attt't000'0000'0000'oooo'oooo'oooo'0000'iiii'iiii'iiii'iiii'iiii'iiii'iiii'iiii
 //3210'9876'5432'1098'7654'3210'9876'5432'1098'7654'3210'9876'5432'1098'7654'3210
 
@@ -60,6 +62,10 @@ typedef float e,E AVX; typedef u64 A;
 #define py x(y,px)
 #define ay x(y,ax)
 #define pr x(r,px)
+#define nr x(r,nx)
+#define xAi ((A*)px)[i]
+#define yAi ((A*)py)[i]
+#define rAi ((A*)pr)[i]
 // when x is I* and not A:
 #define xi x[i]
 #define xe (E)xi
@@ -69,10 +75,11 @@ typedef float e,E AVX; typedef u64 A;
 
 #define yi y[i]
 #define ye (E)yi
-#define y16 ((u16*)y)[i]
-#define y64 ((u64*)y)[i]
 #define yc ((C*)y)[i]
 #define ey x(y,ex)
+#define y16 ((u16*)y)[i]
+#define y64 ((u64*)y)[i]
+#define ri r[i]
 
 #define x(a,_) ({typeof(a)x=a;_;})
 #define r(a,_) ({typeof(a)r=a;_;r;})
@@ -80,19 +87,20 @@ typedef float e,E AVX; typedef u64 A;
 #define $$(a,_) ({typeof(a)$=a;_;})
 #define i(n,_) ({u i=0,$i=n;while(i<$i){_;i++;}i-$i;})
 #define j(b,n,_) ({u j=b,$j=n;while(j<$j){_;j++;}j-$j;})
-// sizes 64b .. 1gb (1<<6 .. 1<<30) - first few y's unused
-struct{u64 n,usage,y[30],a[1<<12];}M; // y = ptr|rc (ptr%32==0)
-enum{Au1,Ach,Ai32,Af32};
-u64 bz[]={[Au1]=1,8,32,32}; // bitsize
-u64 b(u x){R (1ull<<x)-1;} // x bits set
-u64 bitceil(u64 x, u y){R (x+b(y))&~b(y);} // round up to 2**y
-u bitlog(u64 x){R x?64-__builtin_clzll(x-1):0;} // min r: x <= 2**r 
 #define sel(m,a,b) $$(m,$&(a)|~$&(b))
 #define vmin(x,y) sel(x<y,x,y)
 #define vmax(x,y) sel(x>y,x,y)
 #define vmod(x,y) z(x%y,sel(z<0,z+y,z))
 #define amin(x,y) (x<y?x:y)
 #define amax(x,y) (x>y?x:y)
+// sizes 64b .. 1gb (1<<6 .. 1<<30) - first few y's unused
+struct{u64 n,usage,y[30],a[1<<12];}M; // y = ptr|rc (ptr%32==0)
+enum{Au1,Ach,Ai32,Af32,Aob};
+u64 bz[]={[Au1]=1,8,32,32,64}; // bitsize
+u coerce_math(u x,u y){u t=amax(x,y);AS(t-Aob);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;}
+u64 b(u x){R (1ull<<x)-1;} // x bits set
+u64 bitceil(u64 x, u y){R (x+b(y))&~b(y);} // round up to 2**y
+u bitlog(u64 x){R x?64-__builtin_clzll(x-1):0;} // min r: x <= 2**r 
 A setn(A x,u n){R x&~b(32)|n;}
 u64 rng(void){static u64 r=12346;r^=r<<13;r^=r>>7;r^=r<<17;R r;}
 
@@ -103,7 +111,7 @@ u ibkt(u t,u64 n){R amax(6,(int)bitlog(bz[t]*n)-3);} // index starts at 64 bytes
 A ma(u64 t,u64 n){AS(n)AS(t<b(4))u64 o=p(M,bkt(ibkt(t,n)));R 1ull<<63|t<<59|o<<36|n;} // malloc
 A ac(A x){M.a[ox]++;AS(rx&&rx<63);R x;} // rc++
 A de(A x){AS(rx<63)$(!rx,rbkt(ibkt(tx,nx),(u64)px));M.a[ox]--;R x;} // rc-- // TODO obj
-void show_buckets(){D(M.usage);i(30,u c=0;u64 p=M.yi;W(p){p=*(u64*)p;c++;}printf("[%d]=%d\n",1ull<<i,c));}
+void show_buckets(){D(M.usage);i(30,u c=0;u64 p=M.yi;W(p){p=*(u64*)p;c++;}printf("[%llu]=%d\n",1ull<<i,c));}
 
 // v.c
 I*x,*y,*r; // not an A!
@@ -114,17 +122,19 @@ Z_ int aie(e x){R *(int*)&x;}
 Z_ A tcast(u64 t,u64 x){AS(t!=Au1)AS(t<b(4))R x&b(bz[t])|t<<59;}
 Z_ A ti(int x){R tcast(Ai32,x);}
 Z_ A te(e x){R tcast(Af32,aie(x));}
-Z I I0={0},I1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+Z I I0={0},I1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};Z C_4 C0_4={0};
 Z C C1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63};
 // #define USE_AVX512
 #ifdef USE_AVX512
 u64 vkc(C x){R __builtin_ia32_cvtb2mask512(x);} // chars->k(mask register)
 C vck(u64 x){R __builtin_ia32_cvtmask2b512(x);}
-u16 vki(I x){R __builtin_ia32_cvtd2mask512(x);}
+u16 vki(I x){R __builtin_ia32_cvtd2mask512(x);} // takes most significant bit
 I vik(u16 x){R __builtin_ia32_cvtmask2d512(x);}
+I viget(void*p,I i,u sz){R __builtin_ia32_gathersiv16si(I0,p,i,-1,sz);}
+L vlget(void*p,I_2 i){R __builtin_ia32_gathersiv8di(I0,p,i,-1,8);}
+C_4 vlow(I x){R __builtin_ia32_pmovdb512_mask(x,C0_4,-1);}
+/*C vcget(void*p,I*x){C_4 r[4];i(4,ri=vlow(viget(p,xi)));R*(C*)r;}*/
 #else
-#define AVX2 AVS(32)
-typedef int I_2 AVX2;typedef char C_2 AVX2;typedef float E_2 AVX2;
 C_2 vck_2(u x){
   I_2 vmask={x,x,x,x,x,x,x,x};
   C_2 shuffle={0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3};
@@ -150,7 +160,6 @@ I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
 // char*char=i32
 // char*int=char
 // int*Int=Int
-u coerce_math(u x,u y){u t=amax(x,y);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;}
 
 
 // TODO: sel typeconv
@@ -170,7 +179,7 @@ S BaseLib="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}
 // n is y.count
 u64 c$[2]; // av cache for tiny types
 u64 binv;u tr;I*x,*y,*r;
-#define AVf(NM,T,_) void NM(void){i(n*bz[tr]/8/sizeof(T),((T*)r)[i]=_);} // TODO: round
+#define AVf(NM,T,_) void NM(void){i(n*bz[tr]/8/sizeof(T),((T*)r)[i]=_);} // TODO: updiv
 // [atom vector] [bit char int/float], OutT
 // TODO: merge av and vv?
 AVf(avcb,C,sel(vck(y64),(char)c$[1],(char)*c$))
@@ -184,6 +193,9 @@ AVf(avbc,u64,vkc($3(m-4,cx<yc,cx==yc,cx>yc))^binv)
 AVf(vvbc,u64,vkc($3(m-4,xc<yc,xc==yc,xc>yc))^binv) // TODO: x>y=y<x
 AVf(avbi,u16,vki($6(m-4,ix<yi,ix==yi,ix>yi,ex<ye,ex==ye,ex>ye))^(u16)binv)
 AVf(vvbi,u16,vki($6(m-4,xi<yi,xi==yi,xi>yi,xe<ye,xe==ye,xe>ye))^(u16)binv)
+AVf(ati,I,viget(x,yi,4))AVf(atl,L,vlget(x,((I_2*)y)[i]))AVf(atc,C_4,vlow(viget(x,yi,1)))
+AVf(atb,u16,vki(viget(x,yi/32)<<31-yi%32))
+
 A c(u t,A x){NI} // TODO
 void set(u M,u N,u Tr,I*X,I*Y,I*rr){m=M;n=N;tr=Tr;x=X;y=Y;r=rr;}
 #define CALL(f) ({A r=ma(tr,n);set(m,n,tr,px,py,pr);(f)();de(x);de(y);})
@@ -317,54 +329,61 @@ f[a;b;c;d;e;f;g;h]
 // typing stuff
 
 enum Builtin{
-  OP2=0,
-  OP1=100, // op2 < OP1 <= op1
-  OPS=200, //  op1 <= OPS
-  OP_PACK=201,
+  OP_SEP=1,
+  OP1, // OP1 <= op1 < OP2 <= op2 <= OPS
+  OP2=100,
+  OPS=200,
+  OP_PACK,
   OP_CALL=255-7, // +0..7 (not counting x&f)
 }
 
 // ? asc desc ln exp
 // 1 2   3    4  5
-op1(m,x,y){
-
-}
 // +-* / <=> &| ]![ ~ , @ @@ cmp \
 // 012 3 456 78 901 2 3 4 5  6   8
-op(m,x,y){
-  
-}
 A builtin(u m,A x,A y){
   $(m<12,R arith(m,x,y))
 }
-// frame st.a: [args registers (a]rgs registers a)
-// A sources: constants, args, registers, x
+// qs stack frame: [args registers (a]rgs registers a)
+// values come from: args+registers, constants, globals values, global constants.
+//
+// captures are stored as first args of a partially applied fn
 // Afn: index into functions
-/// nargs nconsts nregs constants,bytecode
-typedef struct{ u8 na;u16 nc,nr;A a[]; }Code;
+/// nargs nconsts nregs constants,bytecode,0
+typedef struct{ u8 na;u16 nr,nc;A a[]; }Code;
 Vec(A,1000)qs; // stack
-Vec(struct{},1000)qc; // callstack
-Vec(u64,10000)qf; // functions
-void run(b){
-  sp=qs.n;
-  A a;
-  pc=0;
-  a=fetch_A();
-  op=op();
-  $(OPS>=op,a=builtin(op,a,OP1>op?fetch_A():0))
-  $(OP_PACK==op,a=r(ma(Aob,fetch_int()),A*p=pr;*++p=TODO(a);i(nr-1,p[i]=fetch_A())))
-  $(OP_CALL>=op,u n=op&7;A x=fetch_A();$(tx==Afn,
-    i(n,p(qs,fetch_A));
-        ))
-  NI;
+Vec(u64,10000)qf; // function code, packed
+Vec(A,1000)qg; // globals and constants. up to 16384
+#define a q(qs)
+#define fetch_int() r(0,i(4,r|=bc[ip++]<<i*8)) // LE
+#define GA x(bc[ip++],!x?0:192>x?bp[x]:(x&63)<<8|bc[ip++]) // get an A
+// pops args from qs
+// state: ip sp &code bc(derived) rg bp(derived)
+A run(Code*b){
+  u8*bc=(u8*)&b->a[b->nc];u ip=0, // bytecode start
+  rg=qs.n;A*bp=qs.a-b->na-1;qs.n+=b->nr;a=GA;
+  W(1){
+    u8 op=bc[ip++];
+    $(!op,break)
+    $(OP_SEP==op,qs.a[rg++]=a;a=GA)
+    $(OPS>=op,a=builtin(op,a,OP2<=op?GA:0))
+    $(OP_PACK==op,a=r(ma(Aob,fetch_int()),A*p=pr;*p++=TODO(a);i(nr-1,p[i]=GA)))
+    $(OP_CALL>=op,u n=op&7;A y=GA;$(ty==Afn,Code*c=(Code*)&qf[iy];$(c->na!=n,NI){
+      i(n,p(qs,GA)); // TODO: proj
+      a=run(c);
+      }){
+      i(n,a=ma(Aob
+            a[4;6;3;3]
+            a[4;2;10;1]
+            a[1 3 4 3;5 6;1 1 1 1 2 2 2 3 3 3;1] from 1
 
-  i(op-OPS,
-
-  // call 1
-  // call 2
-  // call n
-  // 
-  call_fn(chunk,)
+      i(n,p(qs,GA))
+      qs.a=-n;
+        })
+    AS(0&&"Illegal opcode");
+  }
+  qs.n-=b->na+b->nr;
+  R a;
 }
 f(){
 
@@ -374,5 +393,36 @@ $(op=='/'
   dyadic()
   monadic()
 }
+
+A at(A x,A y){u o=Aob==ty;
+  R r(ma(o?Aob:tx,ny);$(!o,
+    $(Au1==ty,NI)
+    $(Ai32==ty,
+
+      )
+    NI
+  )i(ny,rAi=at(x,yAi)));
+}
+
+// is 1[1 2 3] legal?
+// otherwise how to do first?
+A app(A x,u n,A a[n]){AS(n);A y=*a;
+  x=at(x,y);$(1==n,R x)$(ay,R app(x,n-1,a+1))
+  $(Aob==tx,i(nx,xAi=app(xAi,n-1,a+1)))NI;R x;}
+#if 0
+
+ny==0?x
+apply(A x,n,A*y){
+  !n?x:1==n?at(x,*y)
+}
+
+a[4;6;3;3]
+a[4;2;10;1]
+x[1 3 4 3;5 6;1 1 1 1 2 2 2 3 3 3;1]
+
+x=a[1343]
+x'[56]'[111..]'[1]
+#endif
+
 // TODO: mark things static
 // vi: ts=2
