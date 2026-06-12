@@ -111,8 +111,8 @@ void rbkt(u i,u64 s){M.usage-=1ull<<i;*(u64*)s=M.yi;M.yi=s;} // free bucket
 u64 bkt(u i){AS(i<30)R M.yi?r(M.yi,M.usage+=1ull<<i;M.yi=*(u64*)r):r(bkt(i+1),rbkt(i,r+(1ull<<i)));}
 u ibkt(u t,u64 n){R amax(6,(int)bitlog(bz[t]*n)-3);} // index starts at 64 bytes
 A ma(u64 t,u64 n){AS(n)AS(t<b(4))u64 o=p(M,bkt(ibkt(t,n)));R 1ull<<63|t<<59|o<<36|n;} // malloc
-A ac(A x){M.a[ox]++;AS(rx&&rx<63);R x;} // rc++
-A de(A x){AS(rx<63)$(!rx,rbkt(ibkt(tx,nx),(u64)px));M.a[ox]--;R x;} // rc-- // TODO obj
+A ac(A x){$(!ax,M.a[ox]++;AS(rx));R x;} // rc++
+A de(A x){$(!ax,AS(rx<63)$(!rx,rbkt(ibkt(tx,nx),(u64)px));M.a[ox]--);R x;} // rc-- // TODO obj
 void show_buckets(){D(M.usage);i(30,u c=0;u64 p=M.yi;W(p){p=*(u64*)p;c++;}printf("[%llu]=%d\n",1ull<<i,c));}
 
 // v.c
@@ -163,17 +163,16 @@ I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
 // char*int=char
 // int*Int=Int
 
-A at(A x,A y){AS(!ax);
-  $(ay,AS(Ai32==ty);R tx==Aob?((A*)px)[iy]:tcast(tx,y(iy*bz[tz],((u*)px)[y/32]>>y%32)));
-  $(Aob==ty,R r(ma(Aob,ny);i(ny,rAi=at(x,yAi))));
+A at(A x,A y){AS(!ax);AS(y);u i=ny;
+  $(ay,AS(Ai32==ty);R tx==Aob?ac(xAi):tcast(tx,y(i*bz[tz],((u*)px)[y/32]>>y%32)));
+  $(Aob==ty,R r(ma(Aob,i);i(ny,rAi=at(x,yAi))));
   $(Au1==ty,NI)
-  $(Ai32==ty,n=ny;tr=ty;R CALL(VV(*[]){atb,atc,ati,ati,atl}[tx])) // CHECK:Aty
+  $(Ai32==ty,n=i;tr=ty;R CALL(VV(*[]){atb,atc,ati,ati,atl}[tx])) // CHECK:Aty
   NI
 }
 // is 1[1 2 3] legal? otherwise how to do first?
-A app(A x,u n,A a[n]){AS(n);A y=*a;
-  x=at(x,y);$(1==n,R x)$(ay,R app(x,n-1,a+1))
-  $(Aob==tx,i(nx,xAi=app(xAi,n-1,a+1)))NI;R x;
+A app(A x,u n,A a[n]){AS(n);A y=*a;x=at(x,y);
+  $(1==n,R x)$(ay,R app(x,n-1,a+1))$(Aob==tx,i(nx,xAi=app(xAi,n-1,a+1)))NI;R x;
 }
 
 
@@ -249,6 +248,7 @@ A arith(u m,A x,A y){ // arithmetic entry point
 
 //======================================================//
 #if 0
+// TODO: each. also comments (# )
 program = (stmt? ;)* stmt?
 stmt = expr // TODO: | target "<<" expr
 expr = atom | expr op1 | expr op2 atom | expr ">>" target
@@ -259,8 +259,16 @@ array = "(" (stmt ;)+ stmt? ")"
 block = "(" stmt ")"
 fn = "{" ( (target ;)* target? "->" )? (stmt? ;)* stmt? "}"
 target = ident // assignment target. // TODO: unpacking
-literal = 
-ident = 
+literal = (int | float | str | char | bitvec)+
+n = /[0-9]+/
+sn = "-"n
+int = sn
+float = " sn.n" | " sn(.n)?esn(.n)?"
+bitvec = /[01]+b/
+esc = \([\0strn]|x\d\d)
+str = /"([^\]|esc)*"/ // can be multiline
+char = %c | %esc
+ident = /[a-zA-Z_][a-zA-Z0-9_]*/
 op1 = atom  if arity=1
 op2 = atom  if arity=2
 #endif
@@ -372,30 +380,21 @@ Vec(u64,10000)qf; // function code, packed
 Vec(A,1000)qg; // globals and constants. up to 16384
 #define a q(qs)
 #define fetch_int() r(0,i(4,r|=bc[ip++]<<i*8)) // LE
-#define GA x(bc[ip++],!x?0:192>x?bp[x]:(x&63)<<8|bc[ip++]) // get an A
+#define GA x(bc[ip++],!x?0:63<x?bp[x]:x<<8|bc[ip++]) // get an A
 // pops args from qs
 // state: ip sp &code bc(derived) rg bp(derived)
 A run(Code*b){
   u8*bc=(u8*)&b->a[b->nc];u ip=0, // bytecode start
-  rg=qs.n;A*bp=qs.a-b->na-1;qs.n+=b->nr;a=GA;
+  rg=qs.n;A*bp=qs.a-b->na-1-64;qs.n+=b->nr;a=GA;
   W(1){
     u8 op=bc[ip++];
     $(!op,break)
     $(OP_SEP==op,qs.a[rg++]=a;a=GA)
     $(OPS>=op,a=builtin(op,a,OP2<=op?GA:0))
     $(OP_PACK==op,a=r(ma(Aob,fetch_int()),A*p=pr;*p++=TODO(a);i(nr-1,p[i]=GA)))
-    $(OP_CALL>=op,u n=op&7;A y=GA;$(ty==Afn,Code*c=(Code*)&qf[iy];$(c->na!=n,NI){
-      i(n,p(qs,GA)); // TODO: proj
-      a=run(c);
-      }){
-      i(n,a=ma(Aob
-            a[4;6;3;3]
-            a[4;2;10;1]
-            a[1 3 4 3;5 6;1 1 1 1 2 2 2 3 3 3;1] from 1
-
-      i(n,p(qs,GA))
-      qs.a=-n;
-        })
+    $(OP_CALL>=op,u n=op&7;A y=GA;i(n,p(qs,GA));
+      $(ty==Afn,Code*c=(Code*)&qf[iy];$(c->na!=n,NI)a=run(c)) // TODO: proj
+      {a=app(y,n,qs.a+qs.n-n);qs.a=-n;})
     AS(0&&"Illegal opcode");
   }
   qs.n-=b->na+b->nr;
