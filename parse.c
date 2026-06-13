@@ -19,9 +19,8 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 #define arrlen(a) (sizeof((a))/sizeof(*(a)))
 #define Z static
 // #define ar a[r]
-// #define ai a[i]
+#define ai a[i]
 // #define aj a[j]
-#define in(s,c) j(0,(int)sizeof(s)-1, $(s[j]==c,B))
 #define NI {AS(NOT_IMPLEMENTED);R 0;}
 #define Z_ static inline
 #define $(a,b...) if((a)){b;}else
@@ -85,14 +84,16 @@ typedef int I_2 AVX2; typedef char C_2 AVX2; typedef float E_2 AVX2;
 #define r(a,_) ({typeof(a)r=a;_;r;})
 #define z(a,_) ({typeof(a)z=a;_;})
 #define $$(a,_) ({typeof(a)$=a;_;})
-#define i(n,_) ({u i=0,$i=n;while(i<$i){_;i++;}i-$i;})
-#define j(b,n,_) ({u j=b,$j=n;while(j<$j){_;j++;}j-$j;})
+#define i(n,_) ({u i=0,$i=n;while(i<$i){_;i++;}i;})
+#define j(b,n,_) ({u j=b,$j=n;while(j<$j){_;j++;}j;})
+#define in(s,c) $$(j(0,(int)sizeof(s)-1,$(s[j]==c,B)),sizeof(s)-1==$?0:$+1)
 #define sel(m,a,b) $$(m,$&(a)|~$&(b))
 #define vmin(x,y) sel(x<y,x,y)
 #define vmax(x,y) sel(x>y,x,y)
 #define vmod(x,y) z(x%y,sel(z<0,z+y,z))
 #define amin(x,y) (x<y?x:y)
 #define amax(x,y) (x>y?x:y)
+int updiv(int x,int y){R(x+y-1)/y;}
 // sizes 64b .. 1gb (1<<6 .. 1<<30) - first few y's unused
 struct{u64 n,usage,y[30],a[1<<12];}M; // y = ptr|rc (ptr%32==0)
 //   vec any any  any  vec
@@ -121,21 +122,21 @@ u n,m;
 // result type comes first
 Z_ e aei(int x){R *(e*)&x;}
 Z_ int aie(e x){R *(int*)&x;}
-Z_ A tcast(u64 t,u64 x){AS(t!=Aob)AS(t<b(4))R x&b(bz[t])|(t+2*(t==Au1)<<59;}
+Z_ A tcast(u64 t,u64 x){AS(t!=Aob)AS(t<b(4))R x&b(bz[t])|t+2*(t==Au1)<<59;}
 Z_ A ti(int x){R tcast(Ai32,x);}
 Z_ A te(e x){R tcast(Af32,aie(x));}
 Z I I0={0},I1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};Z C_4 C0_4={0};
 Z C C1={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63};
-// #define USE_AVX512
+#define USE_AVX512
 #ifdef USE_AVX512
 u64 vkc(C x){R __builtin_ia32_cvtb2mask512(x);} // chars->k(mask register)
 C vck(u64 x){R __builtin_ia32_cvtmask2b512(x);}
 u16 vki(I x){R __builtin_ia32_cvtd2mask512(x);} // takes most significant bit
 I vik(u16 x){R __builtin_ia32_cvtmask2d512(x);}
-I viget(void*p,I i,u sz){R __builtin_ia32_gathersiv16si(I0,p,i,-1,sz);}
+I viget4(void*p,I i){R __builtin_ia32_gathersiv16si(I0,p,i,-1,4);}
+I viget1(void*p,I i){R __builtin_ia32_gathersiv16si(I0,p,i,-1,1);}
 L vlget(void*p,I_2 i){R __builtin_ia32_gathersiv8di(I0,p,i,-1,8);}
 C_4 vlow(I x){R __builtin_ia32_pmovdb512_mask(x,C0_4,-1);}
-/*C vcget(void*p,I*x){C_4 r[4];i(4,ri=vlow(viget(p,xi)));R*(C*)r;}*/
 #else // TODO get good versions from pc
 C_2 vck_2(u x){
   I_2 vmask={x,x,x,x,x,x,x,x};
@@ -163,19 +164,6 @@ I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
 // char*int=char
 // int*Int=Int
 
-A at(A x,A y){AS(!ax);AS(y);u i=ny;
-  $(ay,AS(Ai32==ty);R tx==Aob?ac(xAi):tcast(tx,y(i*bz[tz],((u*)px)[y/32]>>y%32)));
-  $(Aob==ty,R r(ma(Aob,i);i(ny,rAi=at(x,yAi))));
-  $(Au1==ty,NI)
-  $(Ai32==ty,n=i;tr=ty;R CALL(VV(*[]){atb,atc,ati,ati,atl}[tx])) // CHECK:Aty
-  NI
-}
-// is 1[1 2 3] legal? otherwise how to do first?
-A app(A x,u n,A a[n]){AS(n);A y=*a;x=at(x,y);
-  $(1==n,R x)$(ay,R app(x,n-1,a+1))$(Aob==tx,i(nx,xAi=app(xAi,n-1,a+1)))NI;R x;
-}
-
-
 // TODO: sel typeconv
 S BaseLib="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
 #if 0
@@ -193,7 +181,7 @@ S BaseLib="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}
 // n is y.count
 u64 c$[2]; // av cache for tiny types
 u64 binv;u tr;I*x,*y,*r;
-#define AVf(NM,T,_) void NM(void){i(n*bz[tr]/8/sizeof(T),((T*)r)[i]=_);} // TODO: updiv
+#define AVf(NM,T,_) void NM(void){i(updiv(n*bz[tr],8*sizeof(T)),((T*)r)[i]=_);}
 // [atom vector] [bit char int/float], OutT
 // TODO: merge av and vv?
 AVf(avcb,C,sel(vck(y64),(char)c$[1],(char)*c$))
@@ -207,15 +195,15 @@ AVf(avbc,u64,vkc($3(m-4,cx<yc,cx==yc,cx>yc))^binv)
 AVf(vvbc,u64,vkc($3(m-4,xc<yc,xc==yc,xc>yc))^binv) // TODO: x>y=y<x
 AVf(avbi,u16,vki($6(m-4,ix<yi,ix==yi,ix>yi,ex<ye,ex==ye,ex>ye))^(u16)binv)
 AVf(vvbi,u16,vki($6(m-4,xi<yi,xi==yi,xi>yi,xe<ye,xe==ye,xe>ye))^(u16)binv)
-AVf(ati,I,viget(x,yi,4))AVf(atl,L,vlget(x,((I_2*)y)[i]))AVf(atc,C_4,vlow(viget(x,yi,1)))
-AVf(atb,u16,vki(viget(x,yi/32)<<31-yi%32))
+AVf(ati,I,viget4(x,yi))AVf(atl,L,vlget(x,((I_2*)y)[i]))AVf(atc,C_4,vlow(viget1(x,yi)))
+AVf(atb,u16,vki(viget4(x,yi/32)<<31-yi%32))
 
 A c(u t,A x){NI} // TODO
 void set(u M,u N,u Tr,I*X,I*Y,I*rr){m=M;n=N;tr=Tr;x=X;y=Y;r=rr;}
-#define CALL(f) r(ma(tr,n);set(m,n,tr,px,py,pr);(f)();de(x);de(y))
+#define CALL(f) r(ma(tr,n),set(m,n,tr,px,py,pr);(f)();de(x);de(y))
+#define VV(n) void(n)(void)
 // +-* / <=> &| ]![
 // 012 3 456 78 901
-#define VV(n) void(n)(void)
 A dispatch(VV(*fs[]),u m,A x,A y){ // handle vv av aa CHECK:Aty
   $(8<m, binv=-1ull;m-=5)binv=0;
   $(tx==Au1&&ty==Au1&&fs, $(m==2,m=7)) //b*b=&
@@ -246,24 +234,37 @@ A arith(u m,A x,A y){ // arithmetic entry point
   NI;
 }
 
+A at(A x,A y){AS(!ax);AS(y);u i=ny;
+  $(ay,AS(Ai32==ty);R tx==Aob?ac(xAi):tcast(tx,y(i*bz[tz],((u*)px)[y/32]>>y%32)));
+  $(Aob==ty,R r(ma(Aob,i);i(ny,rAi=at(x,yAi))));
+  $(Au1==ty,NI)
+  $(Ai32==ty,n=i;tr=ty;R CALL(VV(*[]){atb,atc,ati,ati,atl}[tx])) // CHECK:Aty
+  NI
+}
+// is 1[1 2 3] legal? otherwise how to do first?
+A app(A x,u n,A a[n]){AS(n);A y=*a;x=at(x,y);
+  $(1==n,R x)$(ay,R app(x,n-1,a+1))$(Aob==tx,i(nx,xAi=app(xAi,n-1,a+1)))NI;R x;
+}
+
 //======================================================//
 #if 0
-// TODO: each. also comments (# )
+// also comments exist (# )
+// TODO: each
 program = (stmt? ;)* stmt?
 stmt = expr // TODO: | target "<<" expr
 expr = atom | expr op1 | expr op2 atom | expr ">>" target
-atom = ident | literal | call | array | block | fn
+atom = ident | literal+ | call | array | block | fn | "^" | oper
 // could maybe have stmts only at function scope?
 call = atom "[" (stmt? ;)* stmt? "]"
 array = "(" (stmt ;)+ stmt? ")"
 block = "(" stmt ")"
 fn = "{" ( (target ;)* target? "->" )? (stmt? ;)* stmt? "}"
 target = ident // assignment target. // TODO: unpacking
-literal = (int | float | str | char | bitvec)+
+literal = int | float | str | char | bitvec
 n = /[0-9]+/
-sn = "-"n
+sn = /[+-]n/
 int = sn
-float = " sn.n" | " sn(.n)?esn(.n)?"
+float = "sn.n" | "sn(.n)?esn(.n)?" // TODO: +/- sign counts when?
 bitvec = /[01]+b/
 esc = \([\0strn]|x\d\d)
 str = /"([^\]|esc)*"/ // can be multiline
@@ -271,25 +272,58 @@ char = %c | %esc
 ident = /[a-zA-Z_][a-zA-Z0-9_]*/
 op1 = atom  if arity=1
 op2 = atom  if arity=2
+oper = /[+-*/&|...]/
+TOKEN = literal | / >> | << | -> | [ [](){}^. ] | sep | oper | ident /
 #endif
 
 typedef struct Tac{ u op,x,y,rc; };
-Vec(Tac,1000)qi;
-typedef enum{ Kint=1, Kid, Kop, Ksym, }
-typedef struct Tok{ Kind k;int b,n,x; } // kind, begin, length, extra
-// op,arity
-//
-//
-// Q: 
-// - how to store tokens
-// - how to store tac
-// - how to store user-defined function calls (arity 1/2)
-// - how to inline
-// - how to store calls arity 3+ and array packing
-
+Vec(Tac,1000)qi; // IR
+char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
+char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
+typedef enum{ Kint=1,Kfl,Kid,Kop,Ksym, }
+typedef struct Tok{ Kind k;int b,n;A x; } // kind, begin, length, extra
+// TODO: how to store tac
+// TODO: how to inline
+Vec(Tok,1000)qt; // tokens
+int calpha(u8 c){R c-'a'<26|c-'A'<26|'_'==c;}
+int cnum(u8 c){R c-'0'<=9;}
+#define NUM(a) W(cnum(xi)){a=xi-'0'+a*10;i++;}
+#define xi ({AS(i<=n&&"input string overflow");x[i];})
+#define X(K,_...) p(qt,K,b,i-b+1,_)
+void tok(int n,u8*x){AS(x[n]==0);
+  int i=0,b=0;
+  char buf[1000]
+  W(i<n){ // literals emit raw values (true length for strings)
+    b=i;u8 c=x[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
+    pf("{%c}",c);
+    u8 ops[]="?+-*/<=>&|@\\~,";
+    // When calling X, xi points at last char of this token
+    $(calpha_(c),W(calpha_(xi)||cnum(xi))i++;i--;X(Kid))
+    $(in("-+",c),TODO(parse negative vs minus))
+    $(cnum(c),double a=c-'0',f=0,e=0,fl=0;NUM(a);u sf=i;
+      $('.'==xi,i++;fl=1;NUM(f));u se=i,ne=0;
+      $('e'==xi,i++;$(in("-+",xi),ne=$==1;i++);fl=1;AS(cnum(xi)&&"empty exponent");NUM(e));
+      i--;$(fl,X(Kfl,aie((a+f*pow10(sf-se+1))*pow10(ne?-e:e))))X(Kint,(int)a))
+    $(y(in("-<>",c),y&&y==in("><>",xi)),i++;X(Ksym,c)) // -> << >>
+    $(y(in("<>!*@",c),y&&y==in("===*@",xi)),
+      i++;X(Kop2,in("<>!*@",c)+sizeof(ops)-2)) // <= >= != ** @@
+    $(in(";\n'()[]{}.^",c),X(Ksym,c))
+    $(in(ops,c),X('?'==c?Kop1:Kop2,$-1))
+    $('#'==c,W(xi-'\n')i++)
+    $('%'==c,$(xi=='\\',i++;y(in("\\0strn",xi),AS(y&&"unknown escape code")
+      X(Kch,"\\\0 \t\r\n"[y-1])))X(Kch,xi))
+    $('"'==c,W(xi-'"')i+=('\\'==i)+1);
+    $(' '==c,)
+    NI;
+    // xi points at end of this token
+    i++;
+  }
+}
 int main(void){init_mem();
-  u8 s[]="a+5>a+6+((2+(a>a+1>a)>a)+a)+a";
+  u8 s[]="a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a";
   int n=sizeof(s)-1;
+  tok(s,n);
+  i(qt.n,pf("\n[%d]\tk:%d\tb:%d\tn:%d\tx:%lld",i,qt.ai.k,qt.ai.b,qt.ai.n,qt.ai.x));
 }
 #define V(NM) void NM(void)
 #define tk qt.a[pc] // current token
@@ -353,12 +387,12 @@ f[a;b;c;d;e;f;g;h]
 // typing stuff
 
 enum Builtin{
-  OP_SEP=1,
+  OpSep=1,
   OP1, // OP1 <= op1 < OP2 <= op2 <= OPS
   OP2=100,
   OPS=200,
-  OP_PACK,
-  OP_CALL=255-7, // +0..7 (not counting x&f)
+  OpPack,
+  OpCall=255-7, // +0..7 (not counting x&f)
 }
 
 // ? asc desc ln exp
@@ -389,10 +423,10 @@ A run(Code*b){
   W(1){
     u8 op=bc[ip++];
     $(!op,break)
-    $(OP_SEP==op,qs.a[rg++]=a;a=GA)
+    $(OpSep==op,qs.a[rg++]=a;a=GA)
     $(OPS>=op,a=builtin(op,a,OP2<=op?GA:0))
-    $(OP_PACK==op,a=r(ma(Aob,fetch_int()),A*p=pr;*p++=TODO(a);i(nr-1,p[i]=GA)))
-    $(OP_CALL>=op,u n=op&7;A y=GA;i(n,p(qs,GA));
+    $(OpPack==op,a=r(ma(Aob,fetch_int()),A*p=pr;*p++=TODO(a);i(nr-1,p[i]=GA)))
+    $(OpCall>=op,u n=op&7;A y=GA;i(n,p(qs,GA));
       $(ty==Afn,Code*c=(Code*)&qf[iy];$(c->na!=n,NI)a=run(c)) // TODO: proj
       {a=app(y,n,qs.a+qs.n-n);qs.a=-n;})
     AS(0&&"Illegal opcode");
