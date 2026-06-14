@@ -12,7 +12,7 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
   __FILE__,__LINE__,__func__,#a);_;pf("\n");*(volatile int*)0=0;}}
 #define q(q) q.a[q.n-1] // last
 #define Vec(T,N) struct{int n;T (a[N]);}
-#define p(q,b...) ({AS(q.n<arrlen(q.a))q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
+#define p(q,b...) ({AS((u64)q.n<arrlen(q.a))q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
 #define pop(q) ({AS(q.n>0;q.a[--q.n];})
 #define B break;
 #define W(a...) while(({a;}))
@@ -22,6 +22,7 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 #define ai a[i]
 // #define aj a[j]
 #define NI {AS(NOT_IMPLEMENTED);R 0;}
+#define TODO(_) NI
 #define Z_ static inline
 #define $(a,b...) if((a)){b;}else
 #define $3(z,a,b,c            ) $$(z,!$?a:1==$?b:c)
@@ -81,11 +82,12 @@ typedef int I_2 AVX2; typedef char C_2 AVX2; typedef float E_2 AVX2;
 #define ri r[i]
 
 #define x(a,_) ({typeof(a)x=a;_;})
+#define y(a,_) ({typeof(a)y=a;_;})
 #define r(a,_) ({typeof(a)r=a;_;r;})
 #define z(a,_) ({typeof(a)z=a;_;})
 #define $$(a,_) ({typeof(a)$=a;_;})
-#define i(n,_) ({u i=0,$i=n;while(i<$i){_;i++;}i;})
-#define j(b,n,_) ({u j=b,$j=n;while(j<$j){_;j++;}j;})
+#define i(n,_) ({int i=0,$i=n;while(i<$i){_;i++;}i;})
+#define j(b,n,_) ({int j=b,$j=n;while(j<$j){_;j++;}j;})
 #define in(s,c) $$(j(0,(int)sizeof(s)-1,$(s[j]==c,B)),sizeof(s)-1==$?0:$+1)
 #define sel(m,a,b) $$(m,$&(a)|~$&(b))
 #define vmin(x,y) sel(x<y,x,y)
@@ -235,10 +237,10 @@ A arith(u m,A x,A y){ // arithmetic entry point
 }
 
 A at(A x,A y){AS(!ax);AS(y);u i=ny;
-  $(ay,AS(Ai32==ty);R tx==Aob?ac(xAi):tcast(tx,y(i*bz[tz],((u*)px)[y/32]>>y%32)));
-  $(Aob==ty,R r(ma(Aob,i);i(ny,rAi=at(x,yAi))));
+  $(ay,AS(Ai32==ty);R tx==Aob?ac(xAi):tcast(tx,y(i*bz[tx],((u*)px)[y/32]>>y%32)));
+  $(Aob==ty,R r(ma(Aob,i),i(ny,rAi=at(x,yAi))));
   $(Au1==ty,NI)
-  $(Ai32==ty,n=i;tr=ty;R CALL(VV(*[]){atb,atc,ati,ati,atl}[tx])) // CHECK:Aty
+  $(Ai32==ty,n=i;tr=ty;R CALL(((VV(*[])){atb,atc,ati,ati,atl}[tx]))) // CHECK:Aty
   NI
 }
 // is 1[1 2 3] legal? otherwise how to do first?
@@ -274,25 +276,27 @@ op1 = atom  if arity=1
 op2 = atom  if arity=2
 oper = /[+-*/&|...]/
 TOKEN = literal | / >> | << | -> | [ [](){}^. ] | sep | oper | ident /
+(
 #endif
 
-typedef struct Tac{ u op,x,y,rc; };
+typedef struct{ u op,x,y,rc; }Tac;
 Vec(Tac,1000)qi; // IR
 char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
-typedef enum{ Kint=1,Kfl,Kid,Kop,Ksym, }
-typedef struct Tok{ Kind k;int b,n;A x; } // kind, begin, length, extra
+typedef enum{ Kint=1,Kfl,Kch,Kstr,Kid,Kop1,Kop2,Ksym }Kind;
+typedef struct { Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
 // TODO: how to store tac
 // TODO: how to inline
 Vec(Tok,1000)qt; // tokens
-int calpha(u8 c){R c-'a'<26|c-'A'<26|'_'==c;}
+int calpha_(u8 c){R c-'a'<26|c-'A'<26|'_'==c;}
 int cnum(u8 c){R c-'0'<=9;}
 #define NUM(a) W(cnum(xi)){a=xi-'0'+a*10;i++;}
 #define xi ({AS(i<=n&&"input string overflow");x[i];})
 #define X(K,_...) p(qt,K,b,i-b+1,_)
-void tok(int n,u8*x){AS(x[n]==0);
-  int i=0,b=0;
-  char buf[1000]
+#define $in(s,a,_) $(({$=in(s,c);$&&(a);}),_)
+int tok(int n,u8*x){AS(x[n]==0);
+  int i=0,b=0,$=0;
+  char buf[1000];
   W(i<n){ // literals emit raw values (true length for strings)
     b=i;u8 c=x[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
     pf("{%c}",c);
@@ -303,12 +307,11 @@ void tok(int n,u8*x){AS(x[n]==0);
     $(cnum(c),double a=c-'0',f=0,e=0,fl=0;NUM(a);u sf=i;
       $('.'==xi,i++;fl=1;NUM(f));u se=i,ne=0;
       $('e'==xi,i++;$(in("-+",xi),ne=$==1;i++);fl=1;AS(cnum(xi)&&"empty exponent");NUM(e));
-      i--;$(fl,X(Kfl,aie((a+f*pow10(sf-se+1))*pow10(ne?-e:e))))X(Kint,(int)a))
-    $(y(in("-<>",c),y&&y==in("><>",xi)),i++;X(Ksym,c)) // -> << >>
-    $(y(in("<>!*@",c),y&&y==in("===*@",xi)),
-      i++;X(Kop2,in("<>!*@",c)+sizeof(ops)-2)) // <= >= != ** @@
-    $(in(";\n'()[]{}.^",c),X(Ksym,c))
-    $(in(ops,c),X('?'==c?Kop1:Kop2,$-1))
+      i--;$(fl,X(Kfl,aie((a+f*pow(10,sf-se+1))*pow(10,ne?-e:e))))X(Kint,(int)a))
+    $in("-<>",in("><>",xi)==$,i++;X(Ksym,c)) // -> << >>
+    $in("<>!*@",in("===*@",xi)==$,i++;X(Kop2,$+sizeof(ops)-2)) // <= >= != ** @@
+    $in(";\n'()[]{}.^",1,X(Ksym,c))
+    $in(ops,1,X('?'==c?Kop1:Kop2,$-1))
     $('#'==c,W(xi-'\n')i++)
     $('%'==c,$(xi=='\\',i++;y(in("\\0strn",xi),AS(y&&"unknown escape code")
       X(Kch,"\\\0 \t\r\n"[y-1])))X(Kch,xi))
@@ -317,12 +320,12 @@ void tok(int n,u8*x){AS(x[n]==0);
     NI;
     // xi points at end of this token
     i++;
-  }
+  }R 0;
 }
 int main(void){init_mem();
   u8 s[]="a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a";
   int n=sizeof(s)-1;
-  tok(s,n);
+  tok(n,s);
   i(qt.n,pf("\n[%d]\tk:%d\tb:%d\tn:%d\tx:%lld",i,qt.ai.k,qt.ai.b,qt.ai.n,qt.ai.x));
 }
 #define V(NM) void NM(void)
