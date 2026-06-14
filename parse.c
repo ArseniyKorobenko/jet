@@ -10,10 +10,10 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = si
 #define S(a...) #a
 #define AS(a,_...) {$(a){fprintf(stderr,"%s:%d: %s(): Assertion failed: %s ",\
   __FILE__,__LINE__,__func__,#a);_;pf("\n");*(volatile int*)0=0;}}
-#define q(q) q.a[q.n-1] // last
-#define Vec(T,N) struct{int n;T (a[N]);}
+#define q(q) (q.a[q.n-1]) // last
+#define Vec(T,N) struct{int n;T _;T (a[N]);}
 #define p(q,b...) ({AS((u64)q.n<arrlen(q.a))q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
-#define pop(q) ({AS(q.n>0;q.a[--q.n];})
+#define pop(q) ({AS(q.n>0);q.a[--q.n];})
 #define B break;
 #define W(a...) while(({a;}))
 #define arrlen(a) (sizeof((a))/sizeof(*(a)))
@@ -86,9 +86,10 @@ typedef int I_2 AVX2; typedef char C_2 AVX2; typedef float E_2 AVX2;
 #define r(a,_) ({typeof(a)r=a;_;r;})
 #define z(a,_) ({typeof(a)z=a;_;})
 #define $$(a,_) ({typeof(a)$=a;_;})
-#define i(n,_) ({int i=0,$i=n;while(i<$i){_;i++;}i;})
-#define j(b,n,_) ({int j=b,$j=n;while(j<$j){_;j++;}j;})
-#define in(s,c) $$(j(0,(int)sizeof(s)-1,$(s[j]==c,B)),sizeof(s)-1==$?0:$+1)
+#define i(n,_...) ({int i=0,$i=n;for(;i<$i;i++){_;}i;})
+#define j(b,n,_)  ({int j=b,$j=n;for(;j<$j;j++){_;}j;})
+int in(int n,u8 s[n],u c){R y(i(n,$(s[i]==c,B)),n==y?0:y+1);}
+#define in(s,c) in(sizeof(s)-1,s,c)
 #define sel(m,a,b) $$(m,$&(a)|~$&(b))
 #define vmin(x,y) sel(x<y,x,y)
 #define vmax(x,y) sel(x>y,x,y)
@@ -167,7 +168,7 @@ I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
 // int*Int=Int
 
 // TODO: sel typeconv
-S BaseLib="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
+u8 BaseLib[]="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
 #if 0
  eq<<{x cmp y=0}
  sort<<{x asc x}
@@ -250,14 +251,16 @@ A app(A x,u n,A a[n]){AS(n);A y=*a;x=at(x,y);
 
 //======================================================//
 
-typedef struct{ u op,x,y,rc; }Tac;
 char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
-typedef enum{ Kint=1,Kfl,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym }Kind; // lits<Ka
-typedef struct { Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
+// lits<Ka; Ksyms are actually char values
+// for brackets x&1=has ';', x&2=has '->'
+typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym='\n' }Kind;
+typedef struct{ Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
+typedef struct{ u op,x,y,rc; }Tac;
 // TODO: how to store tac
 // TODO: how to inline
-Vec(Tok,1000)qt; // tokens
+Vec(Tok,1000)qt; // tokens // TODO: SoA
 Vec(Tac,1000)qi; // IR
 Vec(A,1000)qs; // stack
 Vec(u64,10000)qf; // function code, packed
@@ -273,7 +276,7 @@ u8 cesc(u8 c){
 #define NUM(a) W(cnum(si)){a=si-'0'+a*10;i++;}
 #define si ({AS(i<=n&&"input string overflow",D(i));s[i];})
 #define si s[i]
-#define X(K,_...) {D(K);p(qt,K,b,i-b+1,_);}
+#define X(K,_...) {p(qt,K,b,i-b+1,_);}
 #define $in(s,a,_) $(({$=in(s,c);$--&&(a);}),_)
 int tok(int n){AS(s[n]==0);
   int i=0;
@@ -290,9 +293,9 @@ int tok(int n){AS(s[n]==0);
       $('.'==si,i++;fl=1;NUM(f));int se=i,ne=0;
       $('e'==si,i++;c=si;$in("+-",1,ne=$;i++);fl=1;AS(cnum(si)&&"empty exponent");NUM(e));
       i--;$(fl,X(Kfl,aie((a+f*pow(10,sf-se+1))*pow(10,ne?-e:e))))X(Kint,(int)a))
-    $in("-<>","><>"[$]==si,X(Ksym,c)) // -> << >>
+    $in("-<>","><>"[$]==si,X(c)) // -> << >>
     $in("<>!*@","===*@"[$]==si,X(Kop2,$+sizeof(ops)-1)) // <= >= != ** @@
-    $in(";\n'()[]{}.^",1,i--;X(Ksym,c))
+    $in(";\n'()[]{}.^",1,i--;X(c))
     $in(ops,1,i--;X('?'==c?Kop1:Kop2,$))
     $('#'==c,W(si-'\n')i++)
     $('%'==c,$('\\'==si,i++;X(Kch,cesc(si)))X(Kch,si))
@@ -312,35 +315,71 @@ A atok(Tok t){A r=0;
     int j=0;i(nr,((u8*)pr)[j++]='\\'==yi?cesc(y[++i]):yi))
   $(Kbits==t.k,r=ma(Au1,t.n-2);i(nr,((u*)pr)[i/32]|='1'==s[t.b+2+i]<<i%32))NI;R r;
 }
+VV(bake_literals){ // Convert literals to As
+  // TODO: combine (A;A;A). maybe at constant propagation actually?
+  i(r(qt.n,qt.n=0),Kind k=qt.ai.k;A r=0;
+    $(k<Ka,int n=j(i+1,$i,Kind y=qt.a[j].k;
+        $(y<Ka,$(k!=y,k=Kfl==amax(y,k)?Kfl:Ka))B)-i;
+      $(1==n,r=atok(qt.ai))
+      {r=ma(av[k],n);Tok*y=&qt.ai;i(nr,
+        $(Kfl>=k,((u*)pr)[i]=(u)yi.x)
+        $(Kch==k,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
+      n--;y(&qt.ai,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,r));i+=n)p(qt,qt.ai));
+}
+VV(brackets){
+  Vec(Tok*,256)st={0};
+  i(qt.n,int $=0,c=qt.ai.k;
+      $in("[{(",1,p(st,&qt.ai))
+      $in("]})",1,y("[{("[$]==pop(st)->k,AS(y&&"mismatched brackets")))
+      $in(";-",st.n,q(st)->x|=1<<$));
+  AS(!st.n&&"unpaired open bracket");
+}
+VV(merge_newlines){
+  i(r(qt.n,qt.n=0),
+    int $=0,c=qt.ai.k;
+    /*$('\n'==c&&(!qt.n||in("[{(;\n",q(qt).k)),continue);*/
+    /*$in("]});",qt.n&&'\n'==q(qt).k,pop(qt));*/
+    //$('\n'==c&&(!qt.n||in("[{(;",q(qt).k)||in("]});\n",qt.a[i+1].k)),continue);
+    $('\n'==c&&(in("[{(;\0",q(qt).k)||in("]});\n",qt.a[i+1].k)),continue);
+    //$in("]});",qt.n&&'\n'==q(qt).k,pop(qt));
+    p(qt,qt.ai));
+  $('\n'==q(qt).k,pop(qt))
+  i(qt.n,$('\n'==qt.ai.k,qt.ai.k=';'));
+}
 
 int test(int n,u8 src[n]){s=src;
   pf("%s\n\n",s);
   tok(n);
   pf("\n%s\n",s);
-  i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
-  // convert literals to A
-
-  i(r(qt.n,qt.n=0),Kind k=qt.ai.k;A r=0;
-    $(k<Ka,int n=j(i+1,$i,Kind y=qt.a[j].k;
-        $(y<Ka,$(k!=y,k=Kfl==amax(y,k)?Kfl:Ka))B)-i;
-      $(1==n,r=atok(qt.ai))
-      {r=ma(av[k],n);Tok*y=qt.a+i;i(nr,
-        $(Kfl>=k,((u*)pr)[i]=(u)yi.x)
-        $(Kch==k,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
-      n--;y(&qt.ai,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,r));i+=n)p(qt,qt.ai));
+  // i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
+  bake_literals();
 
   i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
+  merge_newlines();
+  brackets();
+  i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
+  
 
-  show_memusage();
+  //show_memusage();
   pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");R 0;
 }
 void reset(){qi.n=qt.n=qs.n=qf.n=qg.n=0;}
 int main(void){init_mem();
-#define TT(s) {test(sizeof(s)-1,s);reset();}
-  //TT("a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a");
-  TT("4.5")
-  TT("1 2 3;4 4.5 6;1 %x \"asdf\" 0b101001;\"qwer\";%c;0b100101101001");AS(M.usage==7*64);
-  TT("((1;2;3);(4 4.5;6);1 %x \"asdf\" 0b101001;(\"qwer\");%c;0b100101101001)");
+#define TT(s...) {test(sizeof(#s)-1,#s);reset();}
+#define TX(s) {test(sizeof(s)-1,s);reset();}
+  //TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
+  TX("\n(\n\n;\n;\n\n) {\n} [\n;\n;\n]\n\n");
+  if(0){
+  TX(BaseLib);
+  TT(a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
+  TT(4.5);
+  TT(2+2);
+  TT(+[2;3]);
+  // TT(((1;2;3);(4 4.5;6);1 %x "asdf" 0b101001;("qwer");%c;0b100101101001));
+  TT("L68""L30""R48""L5""R60""L55""L1""L99""R14""L82">>a;
+     a[;0]="L">>L; a`drop 1`int*(-1**L)\\+mod 100=50/+ );
+  }
+
 }
 
 #if 0
@@ -436,14 +475,14 @@ f[a;b;c;d;e;f;g;h]
 // multidim-range
 // typing stuff
 
-enum Builtin{
+typedef enum:u8{
   OpSep=1,
   OP1, // OP1 <= op1 < OP2 <= op2 <= OPS
   OP2=100,
   OPS=200,
   OpPack,
   OpCall=255-7, // +0..7 (not counting x&f)
-}
+}Builtin;
 
 // ? asc desc ln exp
 // 1 2   3    4  5
