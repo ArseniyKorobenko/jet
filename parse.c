@@ -2,7 +2,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
-#include <immintrin.h>
+//#include <immintrin.h>
 enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = signbit.
 #define pf printf
 #define D(a...) printf("%s=%lld\n",#a,(long long)(a));
@@ -116,7 +116,7 @@ u ibkt(u t,u64 n){R amax(6,(int)bitlog(bz[t]*n)-3);} // index starts at 64 bytes
 A ma(u64 t,u64 n){AS(n)AS(t<b(4))u64 o=p(M,bkt(ibkt(t,n)));R 1ull<<63|t<<59|o<<36|n;} // malloc
 A ac(A x){$(!ax,M.a[ox]++;AS(rx));R x;} // rc++
 A de(A x){$(!ax,AS(rx<63)$(!rx,rbkt(ibkt(tx,nx),(u64)px));M.a[ox]--);R x;} // rc-- // TODO obj
-void show_memusage(){D(M.usage);pf("Available:\n");i(30,u c=0;u64 p=M.yi;W(p){p=*(u64*)p;c++;}printf("[%llu]=%d\n",1ull<<i,c));}
+void show_memusage(){D(M.usage);pf("Available:\n");j(6,30,u c=0;u64 p=M.y[j];W(p){p=*(u64*)p;c++;}printf("[%llu]=%d\n",1ull<<j,c));}
 
 // v.c
 I*x,*y,*r; // not an A!
@@ -255,8 +255,6 @@ char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
 typedef enum{ Kint=1,Kfl,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym }Kind; // lits<Ka
 typedef struct { Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
-// x=nargs c=nconsts r=nregs a=constants,bytecode,0
-typedef struct{ u8 x;u16 c,r;A a[]; }Code;
 // TODO: how to store tac
 // TODO: how to inline
 Vec(Tok,1000)qt; // tokens
@@ -274,32 +272,34 @@ u8 cesc(u8 c){
 }
 #define NUM(a) W(cnum(si)){a=si-'0'+a*10;i++;}
 #define si ({AS(i<=n&&"input string overflow",D(i));s[i];})
+#define si s[i]
 #define X(K,_...) {D(K);p(qt,K,b,i-b+1,_);}
-#define $in(s,a,_) $(({$=in(s,c);$&&(a);}),_)
+#define $in(s,a,_) $(({$=in(s,c);$--&&(a);}),_)
 int tok(int n){AS(s[n]==0);
   int i=0;
   W(i<n){ // Kfl,Kint,Kch emit raw values, Kstr number of escapes
     int b=i,$=0;u8 c=s[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
     pf("{%c}",c);
     u8 ops[]="?+-*/<=>&|@\\~,";
-    // When calling X, si points at last char of this token
+    // When calling X(), si points at last char of current token
     $(calpha_(c),W(calpha_(si)||cnum(si))i++;i--;X(Kid))
     $('0'==c&&'b'==si,i++;W((u)si-'0'<2)i++;
       $(cnum(si)||calpha_(si),AS(!"expected 0 or 1"));i--;X(Kbits))
-    // $(in("-+",c),TODO(parse negative vs minus))
+    // $in("+-",),// TODO:parse negative vs minus
     $(cnum(c),double a=c-'0',f=0,e=0;NUM(a);int sf=i,fl=0;
       $('.'==si,i++;fl=1;NUM(f));int se=i,ne=0;
-      $('e'==si,i++;$(in("-+",si),ne=$==1;i++);fl=1;AS(cnum(si)&&"empty exponent");NUM(e));
+      $('e'==si,i++;c=si;$in("+-",1,ne=$;i++);fl=1;AS(cnum(si)&&"empty exponent");NUM(e));
       i--;$(fl,X(Kfl,aie((a+f*pow(10,sf-se+1))*pow(10,ne?-e:e))))X(Kint,(int)a))
-    $in("-<>","><>"[$-1]==si,X(Ksym,c)) // -> << >>
-    $in("<>!*@","===*@"[$-1]==si,X(Kop2,$+sizeof(ops)-2)) // <= >= != ** @@
+    $in("-<>","><>"[$]==si,X(Ksym,c)) // -> << >>
+    $in("<>!*@","===*@"[$]==si,X(Kop2,$+sizeof(ops)-1)) // <= >= != ** @@
     $in(";\n'()[]{}.^",1,i--;X(Ksym,c))
-    $in(ops,1,i--;X('?'==c?Kop1:Kop2,$-1))
+    $in(ops,1,i--;X('?'==c?Kop1:Kop2,$))
     $('#'==c,W(si-'\n')i++)
     $('%'==c,$('\\'==si,i++;X(Kch,cesc(si)))X(Kch,si))
     $('"'==c,r(0,W(si-'"')y('\\'==i,i+=y+1;r+=y);X(Kstr,r)))
     $(' '==c,i--)
-    AS(!"unknown character",D(c);D(i)); i++; // si points at end of this token
+    AS(!"unknown character",D(c);D(i)); i++;
+
   }R 0;
 }
 #define nl pf("\n")
@@ -331,15 +331,16 @@ int test(int n,u8 src[n]){s=src;
 
   i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
 
-  //show_memusage();
+  show_memusage();
   pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");R 0;
 }
 void reset(){qi.n=qt.n=qs.n=qf.n=qg.n=0;}
 int main(void){init_mem();
-#define TT(s) test(sizeof(s)-1,s);reset();
+#define TT(s) {test(sizeof(s)-1,s);reset();}
   //TT("a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a");
   TT("4.5")
-  TT("1 2 3;4 4.5 6;1 %x \"asdf\" 0b101001;\"qwer\";%c;0b100101101001");AS(M.usage==448);
+  TT("1 2 3;4 4.5 6;1 %x \"asdf\" 0b101001;\"qwer\";%c;0b100101101001");AS(M.usage==7*64);
+  TT("((1;2;3);(4 4.5;6);1 %x \"asdf\" 0b101001;(\"qwer\");%c;0b100101101001)");
 }
 
 #if 0
@@ -429,7 +430,7 @@ f[a;b;c;d;e;f;g;h]
 // *last rev flat *box *tie base decode T *key reshape take drop rot shift
 // *class *occ *counts *in *bin *dedup find maskfind
 // group win? parts
-// shuf deal[n] *choose[n] roll // side effects!
+// shuf deal[n] *choose[n] roll // side effects!?
 // while repeat whiles repeats assert
 // split *join *translate
 // multidim-range
@@ -451,13 +452,14 @@ enum Builtin{
 A builtin(u m,A x,A y){
   $(m<12,R arith(m,x,y))
 }
+// x=nargs c=nconsts r=nregs a=constants,bytecode,0
+typedef struct{ u8 x;u16 c,r;A a[]; }Code;
 // qs stack frame: [args registers (a]rgs registers a)
-// values come from: args+registers, constants, globals values, global constants.
-//
+// values are: args+registers(u8>63) global values+constants(u16:0..63*256): GA
 // captures are stored as first args of a partially applied fn
 // Afn: index into functions
 #define a q(qs)
-#define fetch_int() r(0,i(4,r|=bc[ip++]<<i*8)) // LE
+#define fetch_int() r(0,memcpy(&r,bc+ip,4);ip+=4) // LE
 #define GA x(bc[ip++],!x?0:63<x?bp[x]:x<<8|bc[ip++]) // get an A
 // pops args from qs
 // state: ip sp &code bc(derived) rg bp(derived)
