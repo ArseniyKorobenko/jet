@@ -249,85 +249,113 @@ A app(A x,u n,A a[n]){AS(n);A y=*a;x=at(x,y);
 }
 
 //======================================================//
-#if 0
-// also comments exist (# )
-// TODO: each
-program = (stmt? ;)* stmt?
-stmt = expr // TODO: | target "<<" expr
-expr = atom | expr op1 | expr op2 atom | expr ">>" target
-atom = ident | literal+ | call | array | block | fn | "^" | oper
-// could maybe have stmts only at function scope?
-call = atom "[" (stmt? ;)* stmt? "]"
-array = "(" (stmt ;)+ stmt? ")"
-block = "(" stmt ")"
-fn = "{" ( (target ;)* target? "->" )? (stmt? ;)* stmt? "}"
-target = ident // assignment target. // TODO: unpacking
-literal = int | float | str | char | bitvec
-n = /[0-9]+/
-sn = /[+-]n/
-int = sn
-float = "sn.n" | "sn(.n)?esn(.n)?" // TODO: +/- sign counts when?
-bitvec = /[01]+b/
-esc = \([\0strn]|x\d\d)
-str = /"([^\]|esc)*"/ // can be multiline
-char = %c | %esc
-ident = /[a-zA-Z_][a-zA-Z0-9_]*/
-op1 = atom  if arity=1
-op2 = atom  if arity=2
-oper = /[+-*/&|...]/
-TOKEN = literal | / >> | << | -> | [ [](){}^. ] | sep | oper | ident /
-(
-#endif
 
 typedef struct{ u op,x,y,rc; }Tac;
-Vec(Tac,1000)qi; // IR
 char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
-typedef enum{ Kint=1,Kfl,Kch,Kstr,Kid,Kop1,Kop2,Ksym }Kind;
+typedef enum{ Kint=1,Kfl,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym }Kind; // lits<Ka
 typedef struct { Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
+// x=nargs c=nconsts r=nregs a=constants,bytecode,0
+typedef struct{ u8 x;u16 c,r;A a[]; }Code;
 // TODO: how to store tac
 // TODO: how to inline
 Vec(Tok,1000)qt; // tokens
-int calpha_(u8 c){R c-'a'<26|c-'A'<26|'_'==c;}
-int cnum(u8 c){R c-'0'<=9;}
+Vec(Tac,1000)qi; // IR
+Vec(A,1000)qs; // stack
+Vec(u64,10000)qf; // function code, packed
+Vec(A,1000)qg; // globals and constants. up to 16384
+
+int calpha_(u c){R c-'a'<26|c-'A'<26|'_'==c;}
+int cnum(u c){R c-'0'<=9;}
+u8 cesc(u8 c){
+  AS(c-'\n'&&"unexpected newline");
+  R y(in("\\0strn",xi),AS(y&&"unknown escape code");"\\\0 \t\r\n"[y-1])
+}
 #define NUM(a) W(cnum(xi)){a=xi-'0'+a*10;i++;}
-#define xi ({AS(i<=n&&"input string overflow");x[i];})
-#define X(K,_...) p(qt,K,b,i-b+1,_)
+#define xi ({AS(i<=n&&"input string overflow",D(i));x[i];})
+#define X(K,_...) {D(K);p(qt,K,b,i-b+1,_);}
 #define $in(s,a,_) $(({$=in(s,c);$&&(a);}),_)
 int tok(int n,u8*x){AS(x[n]==0);
-  int i=0,b=0,$=0;
-  char buf[1000];
-  W(i<n){ // literals emit raw values (true length for strings)
-    b=i;u8 c=x[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
+  int i=0;
+  W(i<n){ // Kfl,Kint,Kch emit raw values, Kstr number of escapes
+    int b=i,$=0;u8 c=x[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
     pf("{%c}",c);
     u8 ops[]="?+-*/<=>&|@\\~,";
     // When calling X, xi points at last char of this token
     $(calpha_(c),W(calpha_(xi)||cnum(xi))i++;i--;X(Kid))
-    $(in("-+",c),TODO(parse negative vs minus))
-    $(cnum(c),double a=c-'0',f=0,e=0,fl=0;NUM(a);u sf=i;
-      $('.'==xi,i++;fl=1;NUM(f));u se=i,ne=0;
+    $('0'==c&&'b'==xi,i++;W((u)xi-'0'<2)i++;i--;X(Kbits))
+    // $(in("-+",c),TODO(parse negative vs minus))
+    $(cnum(c),double a=c-'0',f=0,e=0;NUM(a);int sf=i,fl=0;
+      $('.'==xi,i++;fl=1;NUM(f));int se=i,ne=0;
       $('e'==xi,i++;$(in("-+",xi),ne=$==1;i++);fl=1;AS(cnum(xi)&&"empty exponent");NUM(e));
       i--;$(fl,X(Kfl,aie((a+f*pow(10,sf-se+1))*pow(10,ne?-e:e))))X(Kint,(int)a))
-    $in("-<>",in("><>",xi)==$,i++;X(Ksym,c)) // -> << >>
-    $in("<>!*@",in("===*@",xi)==$,i++;X(Kop2,$+sizeof(ops)-2)) // <= >= != ** @@
-    $in(";\n'()[]{}.^",1,X(Ksym,c))
-    $in(ops,1,X('?'==c?Kop1:Kop2,$-1))
+    $in("-<>","><>"[$-1]==xi,X(Ksym,c)) // -> << >>
+    $in("<>!*@","===*@"[$-1]==xi,X(Kop2,$+sizeof(ops)-2)) // <= >= != ** @@
+    $in(";\n'()[]{}.^",1,i--;X(Ksym,c))
+    $in(ops,1,i--;X('?'==c?Kop1:Kop2,$-1))
     $('#'==c,W(xi-'\n')i++)
-    $('%'==c,$(xi=='\\',i++;y(in("\\0strn",xi),AS(y&&"unknown escape code")
-      X(Kch,"\\\0 \t\r\n"[y-1])))X(Kch,xi))
-    $('"'==c,W(xi-'"')i+=('\\'==i)+1);
-    $(' '==c,)
-    NI;
-    // xi points at end of this token
-    i++;
+    $('%'==c,$('\\'==xi,i++;X(Kch,cesc(xi)))X(Kch,xi))
+    $('"'==c,r(0,W(xi-'"')y('\\'==i,i+=y+1;r+=y);X(Kstr,r)))
+    $(' '==c,i--)
+    AS(!"unknown character",D(c);D(i)); i++; // xi points at end of this token
   }R 0;
 }
-int main(void){init_mem();
-  u8 s[]="a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a";
-  int n=sizeof(s)-1;
-  tok(n,s);
-  i(qt.n,pf("\n[%d]\tk:%d\tb:%d\tn:%d\tx:%lld",i,qt.ai.k,qt.ai.b,qt.ai.n,qt.ai.x));
+#define xi x[i]
+#define nl pf("\n")
+
+u av[]={[Kint]=Ai32,Af32,Ach,Aob,Aob}, // n>1
+  aa[]={[Kint]=Ai32,Af32,Ach,_,_}; // n=1
+A atok(u8*s,Tok t){A r=0;
+  $(Kch>=t.k,r=tcast(aa[t.k],x))
+  $(Kstr==t.k,r=ma(Ach,t.n-2-x);u8*y=s+t.b+1;
+    i(nr,((u8*)pr)[i]='\\'==yi?esc(y[++i]):yi))
+  $(Kbits==t.k,r=ma(Au1,t.n-2);NI)NI;R r;
 }
+
+int test(int n,u8*s){
+  pf("%s\n\n",s);
+  tok(n,s);
+  pf("\n%s\n",s);
+  i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
+  // convert literals to A
+
+  i(qt.n,Kind k=qt.ai.k;A x=qt.ai.x,r=0;
+    $(k<Ka,
+      int n=j(i+1,qt.n,Kind y=qt.a[j].k;
+        $(y<Ka,$(k!=y,k=Kfl==amax(y,k)?Kfl:Ka))B)-i;
+      $(1==n,r=atok(s,qt.ai))
+        $(Kch>=k,r=tcast(aa[k],x))
+        $(Kstr==k,r=ma(Ach,qt.ai.n-2-x);u8*y=s+qt.ai.b+1;
+          i(nr,((u8*)pr)[i]='\\'==yi?esc(y[++i]):yi))
+        $(Kbits==k,r=ma(Au1,qt.ai.n-2);NI)
+        NI)
+      {
+        r=ma(ak[k],n);
+        j(0,nr,
+        $(Kfl>=k,((u*)pr)[j]=(u)qt.a[i+j].a)
+        $(Kch==k,((u8*)pr)[j]=(u8)qt.a[i+j].a)
+        ((A*)pr)[j]=)
+      }
+      D(i);
+      D(n);
+      D(k);
+      $()
+      i+=n-1;)
+   );
+  pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");
+  R 0;
+}
+void reset(){qi.n=qt.n=qs.n=qf.n=qg.n=0;}
+int main(void){init_mem();
+#define TT(s) test(sizeof(s)-1,s);reset();
+  //TT("a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a");
+  TT("4.5")
+  TT("1 2 3;4 4.5 6;1 %x \"asdf\" 0b101001;\"qwer\";%c;0b100101101001");
+  
+}
+
+#if 0
+
 #define V(NM) void NM(void)
 #define tk qt.a[pc] // current token
 #define next qt.a[pc++]
@@ -367,14 +395,44 @@ Val cmp(){
     NI;
   }
 }
+#if 0
+// also comments exist (# )
+// TODO: each
+program = (stmt? ;)* stmt?
+stmt = expr // TODO: | target "<<" expr
+expr = atom | expr op1 | expr op2 atom | expr ">>" target
+atom = ident | literal+ | call | array | block | fn | "^" | oper
+// could maybe have stmts only at function scope?
+call = atom "[" (stmt? ;)* stmt? "]"
+array = "(" (stmt ;)+ stmt? ")"
+block = "(" stmt ")"
+fn = "{" ( (target ;)* target? "->" )? (stmt? ;)* stmt? "}"
+target = ident // assignment target. // TODO: unpacking
+literal = int | float | str | char | bitvec
+n = /[0-9]+/
+sn = /[+-]n/
+int = sn
+float = "sn.n" | "sn(.n)?esn(.n)?" // TODO: +/- sign counts when?
+bitvec = /0b[01]+/
+esc = \([\0strn]|x\d\d)
+str = /"([^\]|esc)*"/ // can be multiline
+char = %c | %esc
+ident = /[a-zA-Z_][a-zA-Z0-9_]*/
+op1 = atom  if arity=1
+op2 = atom  if arity=2
+oper = /[+-*/&|...]/
+TOKEN = literal | / >> | << | -> | [ [](){}^. ] | sep | oper | ident /
+#endif
+
 //=====BYTECODE=====//
 #if 0
 | x op2 y  // builtin
 | x op1
-| x (call|n) f y z ..n // n=8
+| x (call|n) f y z ..n // n<=7
 | x pack [int n] y x ..n
 f[a;b;c;d;e;f;g;h]
 #endif
+
 // prim(m,x,y)
 
 // potential: (53 total)
@@ -410,19 +468,14 @@ A builtin(u m,A x,A y){
 //
 // captures are stored as first args of a partially applied fn
 // Afn: index into functions
-/// nargs nconsts nregs constants,bytecode,0
-typedef struct{ u8 na;u16 nr,nc;A a[]; }Code;
-Vec(A,1000)qs; // stack
-Vec(u64,10000)qf; // function code, packed
-Vec(A,1000)qg; // globals and constants. up to 16384
 #define a q(qs)
 #define fetch_int() r(0,i(4,r|=bc[ip++]<<i*8)) // LE
 #define GA x(bc[ip++],!x?0:63<x?bp[x]:x<<8|bc[ip++]) // get an A
 // pops args from qs
 // state: ip sp &code bc(derived) rg bp(derived)
 A run(Code*b){
-  u8*bc=(u8*)&b->a[b->nc];u ip=0, // bytecode start
-  rg=qs.n;A*bp=qs.a-b->na-1-64;qs.n+=b->nr;a=GA;
+  u8*bc=(u8*)&b->a[b->c];u ip=0, // bytecode start
+  rg=qs.n;A*bp=qs.a-b->x-1-64;qs.n+=b->r;a=GA;
   W(1){
     u8 op=bc[ip++];
     $(!op,break)
@@ -430,11 +483,11 @@ A run(Code*b){
     $(OPS>=op,a=builtin(op,a,OP2<=op?GA:0))
     $(OpPack==op,a=r(ma(Aob,fetch_int()),A*p=pr;*p++=TODO(a);i(nr-1,p[i]=GA)))
     $(OpCall>=op,u n=op&7;A y=GA;i(n,p(qs,GA));
-      $(ty==Afn,Code*c=(Code*)&qf[iy];$(c->na!=n,NI)a=run(c)) // TODO: proj
+      $(ty==Afn,Code*c=(Code*)&qf[iy];$(c->x!=n,NI)a=run(c)) // TODO: proj
       {a=app(y,n,qs.a+qs.n-n);qs.a=-n;})
     AS(0&&"Illegal opcode");
   }
-  qs.n-=b->na+b->nr;
+  qs.n-=b->x+b->r;
   R a;
 }
 f(){
@@ -447,3 +500,4 @@ $(op=='/'
 }
 // TODO: mark things static
 // vi: ts=2
+#endif
