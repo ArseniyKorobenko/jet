@@ -116,7 +116,7 @@ u ibkt(u t,u64 n){R amax(6,(int)bitlog(bz[t]*n)-3);} // index starts at 64 bytes
 A ma(u64 t,u64 n){AS(n)AS(t<b(4))u64 o=p(M,bkt(ibkt(t,n)));R 1ull<<63|t<<59|o<<36|n;} // malloc
 A ac(A x){$(!ax,M.a[ox]++;AS(rx));R x;} // rc++
 A de(A x){$(!ax,AS(rx<63)$(!rx,rbkt(ibkt(tx,nx),(u64)px));M.a[ox]--);R x;} // rc-- // TODO obj
-void show_buckets(){D(M.usage);i(30,u c=0;u64 p=M.yi;W(p){p=*(u64*)p;c++;}printf("[%llu]=%d\n",1ull<<i,c));}
+void show_memusage(){D(M.usage);pf("Available:\n");i(30,u c=0;u64 p=M.yi;W(p){p=*(u64*)p;c++;}printf("[%llu]=%d\n",1ull<<i,c));}
 
 // v.c
 I*x,*y,*r; // not an A!
@@ -264,94 +264,82 @@ Vec(Tac,1000)qi; // IR
 Vec(A,1000)qs; // stack
 Vec(u64,10000)qf; // function code, packed
 Vec(A,1000)qg; // globals and constants. up to 16384
+u8*s;
 
 int calpha_(u c){R c-'a'<26|c-'A'<26|'_'==c;}
 int cnum(u c){R c-'0'<=9;}
 u8 cesc(u8 c){
   AS(c-'\n'&&"unexpected newline");
-  R y(in("\\0strn",xi),AS(y&&"unknown escape code");"\\\0 \t\r\n"[y-1])
+  R y(in("\\0strn",c),AS(y&&"unknown escape code");"\\\0 \t\r\n"[y-1]);
 }
-#define NUM(a) W(cnum(xi)){a=xi-'0'+a*10;i++;}
-#define xi ({AS(i<=n&&"input string overflow",D(i));x[i];})
+#define NUM(a) W(cnum(si)){a=si-'0'+a*10;i++;}
+#define si ({AS(i<=n&&"input string overflow",D(i));s[i];})
 #define X(K,_...) {D(K);p(qt,K,b,i-b+1,_);}
 #define $in(s,a,_) $(({$=in(s,c);$&&(a);}),_)
-int tok(int n,u8*x){AS(x[n]==0);
+int tok(int n){AS(s[n]==0);
   int i=0;
   W(i<n){ // Kfl,Kint,Kch emit raw values, Kstr number of escapes
-    int b=i,$=0;u8 c=x[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
+    int b=i,$=0;u8 c=s[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
     pf("{%c}",c);
     u8 ops[]="?+-*/<=>&|@\\~,";
-    // When calling X, xi points at last char of this token
-    $(calpha_(c),W(calpha_(xi)||cnum(xi))i++;i--;X(Kid))
-    $('0'==c&&'b'==xi,i++;W((u)xi-'0'<2)i++;i--;X(Kbits))
+    // When calling X, si points at last char of this token
+    $(calpha_(c),W(calpha_(si)||cnum(si))i++;i--;X(Kid))
+    $('0'==c&&'b'==si,i++;W((u)si-'0'<2)i++;
+      $(cnum(si)||calpha_(si),AS(!"expected 0 or 1"));i--;X(Kbits))
     // $(in("-+",c),TODO(parse negative vs minus))
     $(cnum(c),double a=c-'0',f=0,e=0;NUM(a);int sf=i,fl=0;
-      $('.'==xi,i++;fl=1;NUM(f));int se=i,ne=0;
-      $('e'==xi,i++;$(in("-+",xi),ne=$==1;i++);fl=1;AS(cnum(xi)&&"empty exponent");NUM(e));
+      $('.'==si,i++;fl=1;NUM(f));int se=i,ne=0;
+      $('e'==si,i++;$(in("-+",si),ne=$==1;i++);fl=1;AS(cnum(si)&&"empty exponent");NUM(e));
       i--;$(fl,X(Kfl,aie((a+f*pow(10,sf-se+1))*pow(10,ne?-e:e))))X(Kint,(int)a))
-    $in("-<>","><>"[$-1]==xi,X(Ksym,c)) // -> << >>
-    $in("<>!*@","===*@"[$-1]==xi,X(Kop2,$+sizeof(ops)-2)) // <= >= != ** @@
+    $in("-<>","><>"[$-1]==si,X(Ksym,c)) // -> << >>
+    $in("<>!*@","===*@"[$-1]==si,X(Kop2,$+sizeof(ops)-2)) // <= >= != ** @@
     $in(";\n'()[]{}.^",1,i--;X(Ksym,c))
     $in(ops,1,i--;X('?'==c?Kop1:Kop2,$-1))
-    $('#'==c,W(xi-'\n')i++)
-    $('%'==c,$('\\'==xi,i++;X(Kch,cesc(xi)))X(Kch,xi))
-    $('"'==c,r(0,W(xi-'"')y('\\'==i,i+=y+1;r+=y);X(Kstr,r)))
+    $('#'==c,W(si-'\n')i++)
+    $('%'==c,$('\\'==si,i++;X(Kch,cesc(si)))X(Kch,si))
+    $('"'==c,r(0,W(si-'"')y('\\'==i,i+=y+1;r+=y);X(Kstr,r)))
     $(' '==c,i--)
-    AS(!"unknown character",D(c);D(i)); i++; // xi points at end of this token
+    AS(!"unknown character",D(c);D(i)); i++; // si points at end of this token
   }R 0;
 }
-#define xi x[i]
 #define nl pf("\n")
 
-u av[]={[Kint]=Ai32,Af32,Ach,Aob,Aob}, // n>1
-  aa[]={[Kint]=Ai32,Af32,Ach,_,_}; // n=1
-A atok(u8*s,Tok t){A r=0;
-  $(Kch>=t.k,r=tcast(aa[t.k],x))
-  $(Kstr==t.k,r=ma(Ach,t.n-2-x);u8*y=s+t.b+1;
-    i(nr,((u8*)pr)[i]='\\'==yi?esc(y[++i]):yi))
-  $(Kbits==t.k,r=ma(Au1,t.n-2);NI)NI;R r;
+u av[]={[Kint]=Ai32,Af32,Ach,Aob,Aob,Aob}; // n>1
+u aa[]={[Kint]=Ai32,Af32,Ach,_,_,_}; // n=1
+A atok(Tok t){A r=0;
+  $(Kch>=t.k,r=tcast(aa[t.k],t.x))
+  $(Kstr==t.k,r=ma(Ach,t.n-2-t.x);u8*y=s+t.b+1;
+    int j=0;i(nr,((u8*)pr)[j++]='\\'==yi?cesc(y[++i]):yi))
+  $(Kbits==t.k,r=ma(Au1,t.n-2);i(nr,((u*)pr)[i/32]|='1'==s[t.b+2+i]<<i%32))NI;R r;
 }
 
-int test(int n,u8*s){
+int test(int n,u8 src[n]){s=src;
   pf("%s\n\n",s);
-  tok(n,s);
+  tok(n);
   pf("\n%s\n",s);
   i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
   // convert literals to A
 
-  i(qt.n,Kind k=qt.ai.k;A x=qt.ai.x,r=0;
-    $(k<Ka,
-      int n=j(i+1,qt.n,Kind y=qt.a[j].k;
+  i(r(qt.n,qt.n=0),Kind k=qt.ai.k;A r=0;
+    $(k<Ka,int n=j(i+1,$i,Kind y=qt.a[j].k;
         $(y<Ka,$(k!=y,k=Kfl==amax(y,k)?Kfl:Ka))B)-i;
-      $(1==n,r=atok(s,qt.ai))
-        $(Kch>=k,r=tcast(aa[k],x))
-        $(Kstr==k,r=ma(Ach,qt.ai.n-2-x);u8*y=s+qt.ai.b+1;
-          i(nr,((u8*)pr)[i]='\\'==yi?esc(y[++i]):yi))
-        $(Kbits==k,r=ma(Au1,qt.ai.n-2);NI)
-        NI)
-      {
-        r=ma(ak[k],n);
-        j(0,nr,
-        $(Kfl>=k,((u*)pr)[j]=(u)qt.a[i+j].a)
-        $(Kch==k,((u8*)pr)[j]=(u8)qt.a[i+j].a)
-        ((A*)pr)[j]=)
-      }
-      D(i);
-      D(n);
-      D(k);
-      $()
-      i+=n-1;)
-   );
-  pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");
-  R 0;
+      $(1==n,r=atok(qt.ai))
+      {r=ma(av[k],n);Tok*y=qt.a+i;i(nr,
+        $(Kfl>=k,((u*)pr)[i]=(u)yi.x)
+        $(Kch==k,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
+      n--;y(&qt.ai,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,r));i+=n)p(qt,qt.ai));
+
+  i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
+
+  //show_memusage();
+  pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");R 0;
 }
 void reset(){qi.n=qt.n=qs.n=qf.n=qg.n=0;}
 int main(void){init_mem();
 #define TT(s) test(sizeof(s)-1,s);reset();
   //TT("a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a");
   TT("4.5")
-  TT("1 2 3;4 4.5 6;1 %x \"asdf\" 0b101001;\"qwer\";%c;0b100101101001");
-  
+  TT("1 2 3;4 4.5 6;1 %x \"asdf\" 0b101001;\"qwer\";%c;0b100101101001");AS(M.usage==448);
 }
 
 #if 0
