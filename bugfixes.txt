@@ -2,7 +2,7 @@
 from 2026-06-17 onwards
 
 - in brackets() set q(st) ';' count on empty stack.
-: set st._ to &tmp Tok{0}
+: p(st,&tmp Tok{0})
 
 - accidentally left executables in git/jj
 : jj edit-ed them away but now the whole history points to today :/

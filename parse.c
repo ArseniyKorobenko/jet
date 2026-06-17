@@ -3,7 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 //#include <immintrin.h>
-// _ = +inf. -_ = -inf. ~_ = na = signbit.
+// _ = +inf. -_ = -inf. ~_ = na = INT_MIN = signbit.
 enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0};
 #define pf printf
 #define D(a...) printf("%s=%lld\n",#a,(long long)(a));
@@ -13,8 +13,9 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0};
 #define AS(a,_...) {$(a){fprintf(stderr,"%s:%d: %s(): Assertion failed: %s ",\
   __FILE__,__LINE__,__func__,#a);_;pf("\n");*(volatile int*)0=0;}}
 #define q(q) (q.a[q.n-1]) // last
-#define Vec(T,N) struct{int n;T _;T (a[N]);}
+#define Vec(T,N) struct{int n;T (a[N]);}
 #define p(q,b...) ({AS((u64)q.n<arrlen(q.a))q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
+#define p(q,b...) ({q.a[q.n]=(struct{typeof(*q.a)v;}){b}.v;q.n++;}) // push
 #define pop(q) ({AS(q.n>0);q.a[--q.n];})
 #define B break;
 #define W(a...) while(({a;}))
@@ -22,7 +23,7 @@ enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0};
 #define Z static
 // #define ar a[r]
 #define ai a[i]
-// #define aj a[j]
+#define aj a[j]
 #define NI {AS(NOT_IMPLEMENTED);R 0;}
 #define TODO(_) NI
 #define Z_ static inline
@@ -89,7 +90,9 @@ typedef int I_2 AVX2; typedef char C_2 AVX2; typedef float E_2 AVX2;
 #define z(a,_) ({typeof(a)z=a;_;})
 #define $$(a,_) ({typeof(a)$=a;_;})
 #define i(n,_...) ({int i=0,$i=n;for(;i<$i;i++){_;}i;})
+#define i1(n,_...) ({int i=1,$i=n;for(;i<$i;i++){_;}i;})
 #define j(b,n,_)  ({int j=b,$j=n;for(;j<$j;j++){_;}j;})
+#define j_(b,a,_) ({typeof(b)j=b,$j=a;W(j-->$j){_;}j;})
 int in(int n,u8 s[n],u c){R y(i(n,$(s[i]==c,B)),n==y?0:y+1);}
 #define in(s,c) in(sizeof(s)-1,s,c)
 #define sel(m,a,b) $$(m,$&(a)|~$&(b))
@@ -170,9 +173,21 @@ I vik(u16 x){I_2 r[2]={vik_2(x),vik_2(x>>8)};R*(C*)&r;}
 // char*int=char
 // int*Int=Int
 
-// TODO: sel typeconv
-u8 BaseLib[]="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow"; // C max C->I
+// TODO: sel output type for C
+// TODO: arity 3?
+u8 BaseLib[]="{x*y+(1-x*z)}>>sel;{x<y sel x y}>>min;{x>y sel x y}>>max;{x ln*y exp}>>pow";
 #if 0
+sel<<{(x;y)T`@`z}
+seln<<{x T`@`y}=={x key`=y/,asc(x/,)}=={x`@`(x key`=y`?)/,@asc[y]}
+// a f b c
+f[a;b;c]
+c(a f b)
+a f b@c
+c f[a;b]
+a f[;b;c]
+b f[a]c
+b(a f)@c
+a f[;b]c
  eq<<{x cmp y=0}
  sort<<{x asc x}
  ord<<{x asc asc}
@@ -259,13 +274,17 @@ char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
 // lits<Ka; Ksyms are actually char values
 // for brackets x=countof ';', k+KARW=has '->'
 typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym='\n',KARW=128 }Kind;
-typedef struct{ Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
+typedef struct{ u8 k;int b,n;A x; }Tok; // kind, begin, length, extra
+typedef struct{int lv,gs,n;u8*a;}Name; // level, gensym, a[n]
 // TODO: how to store tac
 // TODO: how to inline
-Vec(Tok,1000)qt; // tokens // TODO: SoA?
+// NOTE: Vecs typically reserve a[0] for underflow. use i1() to iterate
+// Vec(Tok,1000)qt; // tokens // TODO: SoA?
+struct{int n;Tok a1[1000],a2[1000],*a;}qt; // tokens // TODO: SoA?
 Vec(A,1000)qs; // stack
-Vec(u64,10000)qf; // function code, packed
+Vec(u64,1000)qf; // function code, packed
 Vec(A,1000)qg; // globals and constants. up to 16384
+Vec(Name,1000)qn; // names
 u8*s;
 
 int calpha_(u c){R c-'a'<26|c-'A'<26|'_'==c;}
@@ -279,7 +298,7 @@ u8 cesc(u8 c){
 #define si s[i]
 #define X(K,_...) {p(qt,K,b,i-b+1,_);}
 #define $in(s,a,_) $(({$=in(s,c);$--&&(a);}),_)
-int tok(int n){AS(s[n]==0);
+int tok(int n){AS(s[n]==0);qt.a=qt.a1+1;
   int i=0;
   W(i<n){ // Kfl,Kint,Kch emit raw values, Kstr number of escapes
     int b=i,$=0;u8 c=s[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
@@ -307,7 +326,8 @@ int tok(int n){AS(s[n]==0);
   }R 0;
 }
 #define nl pf("\n")
-
+#define TK qt.ai
+#define c TK.k
 u av[]={[Kint]=Ai32,Af32,Ach,Aob,Aob,Aob}; // n>1
 u aa[]={[Kint]=Ai32,Af32,Ach,_,_,_}; // n=1
 A atok(Tok t){A r=0;
@@ -318,58 +338,87 @@ A atok(Tok t){A r=0;
 }
 VV(bake_literals){ // Convert literals to As and push to qg
   // TODO: combine (A;A;A). maybe at constant propagation actually?
-  i(r(qt.n,qt.n=0),Kind k=qt.ai.k;A r=0;
-    $(k<Ka,int n=j(i+1,$i,Kind y=qt.a[j].k;
-        $(y<Ka,$(k!=y,k=Kfl==amax(y,k)?Kfl:Ka))B)-i;
-      $(1==n,r=atok(qt.ai))
-      {r=ma(av[k],n);Tok*y=&qt.ai;i(nr,
-        $(Kfl>=k,((u*)pr)[i]=(u)yi.x)
-        $(Kch==k,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
-      n--;y(&qt.ai,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,p(qg,r)));i+=n)p(qt,qt.ai));
+  i(r(qt.n,qt.n=0),A r=0;
+    $(Ka<=c,p(qt,TK);continue);
+    int n=j(i+1,$i,Kind y=qt.a[j].k;
+      $(y<Ka,$(c!=y,c=Kfl==amax(y,c)?Kfl:Ka))B)-i;
+    $(1==n,r=atok(TK))
+    {r=ma(av[c],n);Tok*y=&TK;i(nr,
+      $(Kfl>=c,((u*)pr)[i]=(u)yi.x)
+      $(Kch==c,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
+    n--;y(&TK,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,p(qg,r)));i+=n);
 }
-VV(brackets){
-  Vec(Tok*,256)st={0};Tok tmp={0};st._=&tmp;
-  i(qt.n,int $=0,c=qt.ai.k;
-      $in("[{(",1,p(st,&qt.ai))
-      $in("]})",1,AS("[{("[$]==pop(st)->k&&"mismatched brackets"))
-      $('-'==c,q(st)->k+=KARW)
-      $(';'==c,q(st)->x++));
-  AS(!st.n&&"unpaired open bracket");
+// also marks number of ';' and presense of '->'
+// closing.x=idx of open, just in case
+VV(check_brackets){
+  Vec(Tok*,256)st={0};Tok tmp={0};p(st,&tmp);
+  i(qt.n,int $=0;Tok*y=q(st);
+    $in("[{(",1,p(st,&TK))
+    $in("]})",1,TK.x=y-qt.a;AS("[{("[$]==pop(st)->k%KARW&&"mismatched brackets"))
+    $('-'==c,AS(y->k&&"arrow at top level");y->k+=KARW)
+      //$('{'==y->k,y->x=0)))
+    $(';'==c,$('{'==y->k)y->x++));
+  AS(1==st.n&&"unpaired open bracket");
 }
 VV(merge_newlines){
-  i(r(qt.n,qt.n=0),int $=0,c=qt.ai.k;
-    $('\n'==c&&(in("[{(;-\0",q(qt).k)||in("]});-\n",qt.a[i+1].k)))p(qt,qt.ai));
+  i(r(qt.n,qt.n=0),int $=0;
+    $('\n'==c&&(in("[{(;-\0",q(qt).k)||in("]});-\n",qt.a[i+1].k)))p(qt,TK));
   $('\n'==q(qt).k,pop(qt))
-  i(qt.n,$('\n'==qt.ai.k,qt.ai.k=';'));
+  i(qt.n,$('\n'==TK.k,TK.k=';'));
 }
+int gensym(void){static int r=1;AS(r<_);R r++;}
+// before: Aid(s[b..+n])
+// after: Aid.x(int), no shadowing
+#define X(n,s) p(qn,lv,gensym(),n,s)
+VV(resolve_names){int lv=0;i(qt.n,
+  $('{'==c,lv++;i(3,X(1,&"xyz"[i])))
+  $('{'+KARW==c,lv++;i++;W(1){$('-'==c,B)
+    $(Kid==c,X(TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c)AS(NOT_IMPLEMENTED)})
+  $('}'==c,W(q(qn).lv==lv)pop(qn);lv--)
+  $('>'==c,i++;AS(Kid==c);X(TK.n,s+TK.b))
+  $(Kid==c,$(qn.a>j_(1+&q(qn),qn.a,$(j->n==TK.n
+    &&!memcmp(j->a,s+TK.b,TK.n),TK.x=j->gs;B)),
+    AS(!"undeclared variable",D(TK.b)))));
+}
+#undef c
 
 VV(reset);
-int test(int n,u8 src[n]){s=src;
-  p(qg,A0);
+int test(int n,u8 src[n+1]){reset();s=src;
   pf("%s\n\n",s);
-  tok(n);
+  tok(n); //->qt1
   pf("\n%s\n",s);
-  // i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
   bake_literals();
-
-  i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
   merge_newlines();
-  brackets();
-  i(qt.n,y(qt.ai,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[y.b],y.k,y.b,y.n,y.x)));nl;
-  
+  check_brackets();
+  // desugar_left_assignment();
+  // desugar_packed_assignment();
+  resolve_names();
+  i1(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
+  i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
+  // add_xyz();
+  // mark_decls();
+  // resolve_names();
 
-  //show_memusage();
+  //i1(qn.n,
+
+  // show_memusage();
   pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");R 0;
 }
 
 int main(void){init_mem();
-#define TT(s...) {test(sizeof(#s)-1,#s);reset();}
-#define TX(s) {test(sizeof(s)-1,s);reset();}
+#define TT(s...) test(sizeof(#s)-1,#s)
+#define TX(s) test(sizeof(s)-1,s)
+  TT({{x+y}>>add; 45>>q;123>>w; {{w}>>v; x*v[0] add q}>>mul; x add y mul add z});
+  TT({x;y->x+y}>>L1;
+     {w;x;->w}>>L2;
+     {w;add;q;x->L2[w]>>v; x*v[0] add q }>>L3;
+     {L1>>add; 45>>q;123>>w; L3[w;add;q]>>mul; x add y mul add z});
+  TT({{x+y}>>add; 45>>q;123>>z; {{->z}>>v; x*v[0] add q}>>mul; x add y mul});
+  TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
+  if(0){
   TX(BaseLib);
   TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
-  if(0){
   TX("\n(\n\n;\n;\n\n) {\n}\n[\n;\n;\n]\n\n");
-  TT(a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
   TT(4.5);
   TT(2+2);
   TT(+[2;3]);
@@ -397,7 +446,6 @@ int ipar,prev;
 #define X(_...) p(qi,_)
 #define MR(a) {move;R (a);}
 V(compile){
-  X(Ta,0); // null
   ipar=0;
   prev=Stmt();
 }
@@ -540,5 +588,6 @@ $(op=='/'
 // TODO: mark things static
 #endif
 #endif
-VV(reset){qi.n=qt.n=qs.n=qf.n=qg.n=0;}
+// TODO: when doing repl don't reset qn and qi
+VV(reset){qi.n=qt.n=qs.n=qf.n=qg.n=qn.n=0;p(qg,A0);p(qn,-1);p(qi,Tg,0);}
 // vi: ts=2
