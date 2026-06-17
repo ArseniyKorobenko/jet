@@ -3,11 +3,13 @@
 #include <string.h>
 #include <stdlib.h>
 //#include <immintrin.h>
-enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0}; // _ = +inf. -_ = -inf. ~_ = na = signbit.
+// _ = +inf. -_ = -inf. ~_ = na = signbit.
+enum {_=-1u/2, ZZ=1000, NOT_IMPLEMENTED=0};
 #define pf printf
 #define D(a...) printf("%s=%lld\n",#a,(long long)(a));
 #define R return
 #define S(a...) #a
+// NOTE: when undefining AS keep the side effects.
 #define AS(a,_...) {$(a){fprintf(stderr,"%s:%d: %s(): Assertion failed: %s ",\
   __FILE__,__LINE__,__func__,#a);_;pf("\n");*(volatile int*)0=0;}}
 #define q(q) (q.a[q.n-1]) // last
@@ -101,6 +103,7 @@ int updiv(int x,int y){R(x+y-1)/y;}
 struct{u64 n,usage,y[30],a[1<<12];}M; // y = ptr|rc (ptr%32==0)
 //   vec any any  any  vec
 enum{Au1,Ach,Ai32,Af32,Aob}; // CHECK:Aty
+A A0={0};
 // Au1[n] = 1&px[i/n]>>i%n
 u64 bz[]={[Au1]=1,8,32,32,64}; // bitsize CHECK:Aty
 u coerce_math(u x,u y){u t=amax(x,y);AS(t-Aob);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;} // CHECK:Aty
@@ -254,14 +257,12 @@ A app(A x,u n,A a[n]){AS(n);A y=*a;x=at(x,y);
 char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
 // lits<Ka; Ksyms are actually char values
-// for brackets x&1=has ';', x&2=has '->'
-typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym='\n' }Kind;
+// for brackets x=countof ';', k+KARW=has '->'
+typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym='\n',KARW=128 }Kind;
 typedef struct{ Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
-typedef struct{ u op,x,y,rc; }Tac;
 // TODO: how to store tac
 // TODO: how to inline
-Vec(Tok,1000)qt; // tokens // TODO: SoA
-Vec(Tac,1000)qi; // IR
+Vec(Tok,1000)qt; // tokens // TODO: SoA?
 Vec(A,1000)qs; // stack
 Vec(u64,10000)qf; // function code, packed
 Vec(A,1000)qg; // globals and constants. up to 16384
@@ -315,7 +316,7 @@ A atok(Tok t){A r=0;
     int j=0;i(nr,((u8*)pr)[j++]='\\'==yi?cesc(y[++i]):yi))
   $(Kbits==t.k,r=ma(Au1,t.n-2);i(nr,((u*)pr)[i/32]|='1'==s[t.b+2+i]<<i%32))NI;R r;
 }
-VV(bake_literals){ // Convert literals to As
+VV(bake_literals){ // Convert literals to As and push to qg
   // TODO: combine (A;A;A). maybe at constant propagation actually?
   i(r(qt.n,qt.n=0),Kind k=qt.ai.k;A r=0;
     $(k<Ka,int n=j(i+1,$i,Kind y=qt.a[j].k;
@@ -324,30 +325,27 @@ VV(bake_literals){ // Convert literals to As
       {r=ma(av[k],n);Tok*y=&qt.ai;i(nr,
         $(Kfl>=k,((u*)pr)[i]=(u)yi.x)
         $(Kch==k,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
-      n--;y(&qt.ai,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,r));i+=n)p(qt,qt.ai));
+      n--;y(&qt.ai,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,p(qg,r)));i+=n)p(qt,qt.ai));
 }
 VV(brackets){
-  Vec(Tok*,256)st={0};
+  Vec(Tok*,256)st={0};Tok tmp={0};st._=&tmp;
   i(qt.n,int $=0,c=qt.ai.k;
       $in("[{(",1,p(st,&qt.ai))
-      $in("]})",1,y("[{("[$]==pop(st)->k,AS(y&&"mismatched brackets")))
-      $in(";-",st.n,q(st)->x|=1<<$));
+      $in("]})",1,AS("[{("[$]==pop(st)->k&&"mismatched brackets"))
+      $('-'==c,q(st)->k+=KARW)
+      $(';'==c,q(st)->x++));
   AS(!st.n&&"unpaired open bracket");
 }
 VV(merge_newlines){
-  i(r(qt.n,qt.n=0),
-    int $=0,c=qt.ai.k;
-    /*$('\n'==c&&(!qt.n||in("[{(;\n",q(qt).k)),continue);*/
-    /*$in("]});",qt.n&&'\n'==q(qt).k,pop(qt));*/
-    //$('\n'==c&&(!qt.n||in("[{(;",q(qt).k)||in("]});\n",qt.a[i+1].k)),continue);
-    $('\n'==c&&(in("[{(;\0",q(qt).k)||in("]});\n",qt.a[i+1].k)),continue);
-    //$in("]});",qt.n&&'\n'==q(qt).k,pop(qt));
-    p(qt,qt.ai));
+  i(r(qt.n,qt.n=0),int $=0,c=qt.ai.k;
+    $('\n'==c&&(in("[{(;-\0",q(qt).k)||in("]});-\n",qt.a[i+1].k)))p(qt,qt.ai));
   $('\n'==q(qt).k,pop(qt))
   i(qt.n,$('\n'==qt.ai.k,qt.ai.k=';'));
 }
 
+VV(reset);
 int test(int n,u8 src[n]){s=src;
+  p(qg,A0);
   pf("%s\n\n",s);
   tok(n);
   pf("\n%s\n",s);
@@ -363,69 +361,81 @@ int test(int n,u8 src[n]){s=src;
   //show_memusage();
   pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");R 0;
 }
-void reset(){qi.n=qt.n=qs.n=qf.n=qg.n=0;}
+
 int main(void){init_mem();
 #define TT(s...) {test(sizeof(#s)-1,#s);reset();}
 #define TX(s) {test(sizeof(s)-1,s);reset();}
-  //TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
-  TX("\n(\n\n;\n;\n\n) {\n} [\n;\n;\n]\n\n");
-  if(0){
   TX(BaseLib);
+  TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
+  if(0){
+  TX("\n(\n\n;\n;\n\n) {\n}\n[\n;\n;\n]\n\n");
   TT(a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
   TT(4.5);
   TT(2+2);
   TT(+[2;3]);
-  // TT(((1;2;3);(4 4.5;6);1 %x "asdf" 0b101001;("qwer");%c;0b100101101001));
+  TT(((1;2;3);(4 4.5;6);1 %x "asdf" 0b101001;("qwer");%c;0b100101101001));
   TT("L68""L30""R48""L5""R60""L55""L1""L99""R14""L82">>a;
      a[;0]="L">>L; a`drop 1`int*(-1**L)\\+mod 100=50/+ );
   }
 
 }
 
-#if 0
 
-#define V(NM) void NM(void)
-#define tk qt.a[pc] // current token
-#define next qt.a[pc++]
-V($stmt){ R $expr(); }
-V($expr){
-  u x=$atom();
+#define tk qt.a[ipar].k // current token
+#define ta qt.a[ipar].x // current token
+#define move qt.a[ipar++]
+// typedef enum:u8{ ...,Ka,Kid,Kop1,Kop2,Ksym='\n' }Kind;
+// typedef struct{ Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
+typedef enum:u8{Tg,Tref,Tarr,Tcal}Tkind;
+typedef struct{ Tkind op;u x;A a;u rc; }Tac;
+#define V(NM) int NM(void)
+typedef V(Vt);Vt Stmt,Expr,Atom;
+Vec(Tac,1000)qi; // IR
+// qi.n
+int ipar,prev;
+#if 0
+#define X(_...) p(qi,_)
+#define MR(a) {move;R (a);}
+V(compile){
+  X(Ta,0); // null
+  ipar=0;
+  prev=Stmt();
+}
+// All functions must consume their tokens
+V(Stmt){R Expr();}
+V(Expr){
+  int x=Atom();
   W(1){
-  $(tk=='>',next;assign($target()))
+  $('>',move;assign($target()))
   {
-    Op op=$op();
+    Op op=Op();
     $(op==Kop)
     $(op.arity==1,OUT())
   }
 }
-Val atom(){
-  $(k==Kid,
-    R get_var(t))
-  $(k==Kint,
-    R constant(t))
-  $(k=='(',
-    R r(cmp();k++;AS(k==')')))
+// TODO: clean r(ma(..)) macro
+// TODO: figure out correct semi count?
+V(Atom)(){
+  int r;
+  $(Ka==tk,r=X(Tg,ta))
+  $(Kid==tk,r=get_var(qt.a[ipar]))
+  $('('+KARW==tk,NI)
+  $('('==tk,r=!ta?Stmt():X(Tarr,
+    .a=r(ma(Ai32,ta);i(nr,move;((int*)pr)[i]=Stmt());ipar+=';'==tk));AS(')'==tk))
+  $('{'==tk,push_scope();NI;
+      i(ta,NI);
+      pop_scope();AS('}'==tk))
+  $('^'==tk,r=prev())
   NI;
+  move;W('['==tk){
+    r=X(Tcal,r,
+  AS(']'==tk);move;}
 }
-Val cmp(){
-  Val x=val();
-  W(1){
-    Val op=val();
-    Kind k=kind(op);
-    $(k=='>',
-      Target y=target();
-      set_var(y,x))
-    $(k==Kf2,
-      y=val();
-      x=p(qi,op,x,y))
-    $(k==Kf1,
-      x=p(qi,op,x,0))
-    NI;
-  }
-}
+#if 0
 #if 0
 // also comments exist (# )
 // TODO: each
+// NOTE: statements still have a value, like an expr
 program = (stmt? ;)* stmt?
 stmt = expr // TODO: | target "<<" expr
 expr = atom | expr op1 | expr op2 atom | expr ">>" target
@@ -528,5 +538,7 @@ $(op=='/'
   monadic()
 }
 // TODO: mark things static
-// vi: ts=2
 #endif
+#endif
+VV(reset){qi.n=qt.n=qs.n=qf.n=qg.n=0;}
+// vi: ts=2

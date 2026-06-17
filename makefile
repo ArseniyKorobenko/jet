@@ -1,6 +1,6 @@
 E = jet.exe
 G = -g3 
-G += -fsanitize=address,undefined
+G += -fsanitize=address,undefined,array-bounds
 W = -Wall -Wextra
 W += -Wno-pointer-sign -Wno-missing-field-initializers
 W += -Wno-unused-variable -Wno-unused-parameter -Wno-macro-redefined -Wno-missing-braces
