@@ -6,3 +6,8 @@ from 2026-06-17 onwards
 
 - accidentally left executables in git/jj
 : jj edit-ed them away but now the whole history points to today :/
+
+- W(q(qn).lv==lv) underflows
+: p(qn,.lv=-1)
+
+in general it seems like having q.a[0/-1] be special saves a lot of trouble

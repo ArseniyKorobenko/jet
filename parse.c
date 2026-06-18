@@ -115,6 +115,9 @@ u64 bitceil(u64 x, u y){R (x+b(y))&~b(y);} // round up to 2**y
 u bitlog(u64 x){R x?64-__builtin_clzll(x-1):0;} // min r: x <= 2**r 
 A setn(A x,u n){R x&~b(32)|n;}
 u64 rng(void){static u64 r=12346;r^=r<<13;r^=r>>7;r^=r<<17;R r;}
+void*rotateu8(u8*p,u a,u b){u8 t[1000];AS(a<arrlen(t));
+  memcpy(t,p,a);memmove(p,p+a,b);memcpy(p+b,t,a);R p+b;}
+#define rotateT(p,a,b) ((typeof(&*(p)))rotateu8((u8*)(p),(a)*sizeof(*(p)),(b)*sizeof(*(p))))
 
 void init_mem(){M.y[29]=bitceil((u64)malloc((1ull<<30)+64),6);*(u64*)M.y[29]=0;} // on startup
 void rbkt(u i,u64 s){M.usage-=1ull<<i;*(u64*)s=M.yi;M.yi=s;} // free bucket
@@ -289,9 +292,8 @@ u8*s;
 
 int calpha_(u c){R c-'a'<26|c-'A'<26|'_'==c;}
 int cnum(u c){R c-'0'<=9;}
-u8 cesc(u8 c){
-  AS(c-'\n'&&"unexpected newline");
-  R y(in("\\0strn",c),AS(y&&"unknown escape code");"\\\0 \t\r\n"[y-1]);
+u8 cesc(u8 c){AS(c-'\n'&&"unexpected newline");
+  R y(in("\\\"0strn",c),AS(y&&"unknown escape code");"\\\"\0 \t\r\n"[y-1]);
 }
 #define NUM(a) W(cnum(si)){a=si-'0'+a*10;i++;}
 #define si ({AS(i<=n&&"input string overflow",D(i));s[i];})
@@ -348,6 +350,12 @@ VV(bake_literals){ // Convert literals to As and push to qg
       $(Kch==c,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
     n--;y(&TK,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,p(qg,r)));i+=n);
 }
+VV(merge_newlines){
+  i(r(qt.n,qt.n=0),int $=0;
+    $('\n'==c&&(in("[{(;-\0",q(qt).k)||in("]});-\n",qt.a[i+1].k)))p(qt,TK));
+  $('\n'==q(qt).k,pop(qt))
+  i(qt.n,$('\n'==TK.k,TK.k=';'));
+}
 // also marks number of ';' and presense of '->'
 // closing.x=idx of open, just in case
 VV(check_brackets){
@@ -360,11 +368,19 @@ VV(check_brackets){
     $(';'==c,$('{'==y->k)y->x++));
   AS(1==st.n&&"unpaired open bracket");
 }
-VV(merge_newlines){
-  i(r(qt.n,qt.n=0),int $=0;
-    $('\n'==c&&(in("[{(;-\0",q(qt).k)||in("]});-\n",qt.a[i+1].k)))p(qt,TK));
-  $('\n'==q(qt).k,pop(qt))
-  i(qt.n,$('\n'==TK.k,TK.k=';'));
+VV(desugar_left_assignment){qt.a[qt.n].k=0;
+  i(qt.n,$('<'-c,continue);
+    D(i);
+    c='>';int j=i-1,mid=i;
+    $(Kid==qt.aj.k)$(')'==qt.aj.k,j=qt.aj.x)AS(!"invalid assignment target");
+    AS(in("[{(;-\0",qt.a[j-1].k)&&"left assignment not allowed here");
+    W(!in("]});\0",c)){AS('<'-c&&"left assignment not allowed here");i++;}
+    // j..mid, '<'(mid), mid+1..i
+    int a=mid-j,b=1,d=i-mid-1;
+    rotateT(qt.a+j,a,b); // abd -> bad -> dba
+    Tok*m=rotateT(qt.a+j,a+b,d);
+    $(')'==qt.a[i-1].k,qt.a[i-1].x=m-qt.a+1)
+    );
 }
 int gensym(void){static int r=1;AS(r<_);R r++;}
 // before: Aid(s[b..+n])
@@ -390,11 +406,12 @@ int test(int n,u8 src[n+1]){reset();s=src;
   bake_literals();
   merge_newlines();
   check_brackets();
-  // desugar_left_assignment();
+  i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
+  desugar_left_assignment();
   // desugar_packed_assignment();
-  resolve_names();
-  i1(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
-  i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
+  // resolve_names();
+  i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
+  // i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
   // add_xyz();
   // mark_decls();
   // resolve_names();
@@ -408,14 +425,17 @@ int test(int n,u8 src[n+1]){reset();s=src;
 int main(void){init_mem();
 #define TT(s...) test(sizeof(#s)-1,#s)
 #define TX(s) test(sizeof(s)-1,s)
+  TT(a<<123;a<<a+3+5;{(a;b)<<4 5+8});
+  // TT(a+<<3);
+  // TT(3+a<<5);
+  if(0){
   TT({{x+y}>>add; 45>>q;123>>w; {{w}>>v; x*v[0] add q}>>mul; x add y mul add z});
   TT({x;y->x+y}>>L1;
      {w;x;->w}>>L2;
-     {w;add;q;x->L2[w]>>v; x*v[0] add q }>>L3;
+     {w;add;q;x->L2[w]>>v; x*v[0] add q }>>L3; // How to tell add's arity?
      {L1>>add; 45>>q;123>>w; L3[w;add;q]>>mul; x add y mul add z});
   TT({{x+y}>>add; 45>>q;123>>z; {{->z}>>v; x*v[0] add q}>>mul; x add y mul});
   TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
-  if(0){
   TX(BaseLib);
   TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
   TX("\n(\n\n;\n;\n\n) {\n}\n[\n;\n;\n]\n\n");
