@@ -283,11 +283,11 @@ typedef struct{int lv,gs,n;u8*a;}Name; // level, gensym, a[n]
 // TODO: how to inline
 // NOTE: Vecs typically reserve a[0] for underflow. use i1() to iterate
 // Vec(Tok,1000)qt; // tokens // TODO: SoA?
-struct{int n;Tok a1[1000],a2[1000],*a;}qt; // tokens // TODO: SoA?
+struct{int n;Tok a1[100000],a2[100000],*a;}qt; // tokens // TODO: SoA?
 Vec(A,1000)qs; // stack
 Vec(u64,1000)qf; // function code, packed
-Vec(A,1000)qg; // globals and constants. up to 16384
-Vec(Name,1000)qn; // names
+Vec(A,10000)qg; // globals and constants. up to 16384
+Vec(Name,10000)qn; // names
 u8*s;
 
 int calpha_(u c){R c-'a'<26|c-'A'<26|'_'==c;}
@@ -304,7 +304,7 @@ int tok(int n){AS(s[n]==0);qt.a=qt.a1+1;
   int i=0;
   W(i<n){ // Kfl,Kint,Kch emit raw values, Kstr number of escapes
     int b=i,$=0;u8 c=s[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
-    pf("{%c}",c);
+    // pf("{%c}",c);
     u8 ops[]="?+-*/<=>&|@\\~,";
     // When calling X(), si points at last char of current token
     $(calpha_(c),W(calpha_(si)||cnum(si))i++;i--;X(Kid))
@@ -369,16 +369,12 @@ VV(check_brackets){
   AS(1==st.n&&"unpaired open bracket");
 }
 VV(desugar_left_assignment){qt.a[qt.n].k=0;
-  i(qt.n,$('<'-c,continue);
-    D(i);
-    c='>';int j=i-1,mid=i;
+  i(qt.n,$('<'-c,continue); c='>';int j=i-1,mid=i;
     $(Kid==qt.aj.k)$(')'==qt.aj.k,j=qt.aj.x)AS(!"invalid assignment target");
     AS(in("[{(;-\0",qt.a[j-1].k)&&"left assignment not allowed here");
     W(!in("]});\0",c)){AS('<'-c&&"left assignment not allowed here");i++;}
-    // j..mid, '<'(mid), mid+1..i
-    int a=mid-j,b=1,d=i-mid-1;
-    rotateT(qt.a+j,a,b); // abd -> bad -> dba
-    Tok*m=rotateT(qt.a+j,a+b,d);
+    int a=mid-j,b=1,d=i-mid-1; // abd -> bad -> dba
+    rotateT(qt.a+j,a,b); Tok*m=rotateT(qt.a+j,a+b,d);
     $(')'==qt.a[i-1].k,qt.a[i-1].x=m-qt.a+1)
     );
 }
@@ -400,16 +396,17 @@ VV(resolve_names){int lv=0;i(qt.n,
 
 VV(reset);
 int test(int n,u8 src[n+1]){reset();s=src;
-  pf("%s\n\n",s);
+  // pf("%s\n\n",s);
+  pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");
   tok(n); //->qt1
   pf("\n%s\n",s);
   bake_literals();
   merge_newlines();
   check_brackets();
-  i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
   desugar_left_assignment();
   // desugar_packed_assignment();
-  // resolve_names();
+  resolve_names();
+
   i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
   // i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
   // add_xyz();
@@ -419,32 +416,43 @@ int test(int n,u8 src[n+1]){reset();s=src;
   //i1(qn.n,
 
   // show_memusage();
-  pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");R 0;
+  R 0;
+}
+
+#define TT(s...) TX(S(s))
+#define TX(s) test(sizeof(s)-1,s)
+
+VV(perf){
+#define TT4 TT3 TT3 TT3 TT3 TT3 TT3 TT3 TT3 TT3 TT3
+#define TT3 TT2 TT2 TT2 TT2 TT2 TT2 TT2 TT2 TT2 TT2
+#define TT2 TT1 TT1 TT1 TT1 TT1 TT1 TT1 TT1 TT1 TT1
+#define TT1 S({x;y->x+y}>>L1; {w;x;->w}>>L2; \
+     {w;add;q;x->L2[w]>>v; x*v[0] add q }>>L3; \
+     {L1>>add; 45>>q;123>>w; L3[w;add;q]>>mul; x add y mul add z};)
+  i(100,TX(TT4)); D(sizeof(TT4)) // ~130K / 0.014s
 }
 
 int main(void){init_mem();
-#define TT(s...) test(sizeof(#s)-1,#s)
-#define TX(s) test(sizeof(s)-1,s)
-  TT(a<<123;a<<a+3+5;{(a;b)<<4 5+8});
   // TT(a+<<3);
   // TT(3+a<<5);
+TT({x;y->x+y}>>L1;
+   {w;x;->w}>>L2;
+   {w;add;q;x->L2[w]>>v; x*v[0] add q }>>L3; // How to tell add's arity?
+   {L1>>add; 45>>q;123>>w; L3[w;add;q]>>mul; x add y mul add z});
+TT({{x+y}>>add; 45>>q;123>>z; {{->z}>>v; x*v[0] add q}>>mul; x add y mul});
   if(0){
-  TT({{x+y}>>add; 45>>q;123>>w; {{w}>>v; x*v[0] add q}>>mul; x add y mul add z});
-  TT({x;y->x+y}>>L1;
-     {w;x;->w}>>L2;
-     {w;add;q;x->L2[w]>>v; x*v[0] add q }>>L3; // How to tell add's arity?
-     {L1>>add; 45>>q;123>>w; L3[w;add;q]>>mul; x add y mul add z});
-  TT({{x+y}>>add; 45>>q;123>>z; {{->z}>>v; x*v[0] add q}>>mul; x add y mul});
-  TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
-  TX(BaseLib);
-  TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
-  TX("\n(\n\n;\n;\n\n) {\n}\n[\n;\n;\n]\n\n");
-  TT(4.5);
-  TT(2+2);
-  TT(+[2;3]);
-  TT(((1;2;3);(4 4.5;6);1 %x "asdf" 0b101001;("qwer");%c;0b100101101001));
-  TT("L68""L30""R48""L5""R60""L55""L1""L99""R14""L82">>a;
-     a[;0]="L">>L; a`drop 1`int*(-1**L)\\+mod 100=50/+ );
+TT(a<<123;a<<a+3+5;{(a;b)<<4 5+8});
+TT({{x+y}>>add; 45>>q;123>>w; {{w}>>v; x*v[0] add q}>>mul; x add y mul add z});
+TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
+TX(BaseLib);
+TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
+TX("\n(\n\n;\n;\n\n) {\n}\n[\n;\n;\n]\n\n");
+TT(4.5);
+TT(2+2);
+TT(+[2;3]);
+TT(((1;2;3);(4 4.5;6);1 %x "asdf" 0b101001;("qwer");%c;0b100101101001));
+TT("L68""L30""R48""L5""R60""L55""L1""L99""R14""L82">>a;
+   a[;0]="L">>L; a`drop 1`int*(-1**L)\\+mod 100=50/+ );
   }
 
 }
