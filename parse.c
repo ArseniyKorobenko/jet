@@ -102,6 +102,7 @@ int in(int n,u8 s[n],u c){R y(i(n,$(s[i]==c,B)),n==y?0:y+1);}
 #define amin(x,y) (x<y?x:y)
 #define amax(x,y) (x>y?x:y)
 int updiv(int x,int y){R(x+y-1)/y;}
+#define memcpyT(d,s,n) memcpy(d,s,(n)*sizeof(*(s)))
 // sizes 64b .. 1gb (1<<6 .. 1<<30) - first few y's unused
 struct{u64 n,usage,y[30],a[1<<12];}M; // y = ptr|rc (ptr%32==0)
 //   vec any any  any  vec
@@ -356,33 +357,83 @@ VV(merge_newlines){
   $('\n'==q(qt).k,pop(qt))
   i(qt.n,$('\n'==TK.k,TK.k=';'));
 }
-// also marks number of ';' and presense of '->'
-// closing.x=idx of open, just in case
+// also marks number of ';' for ()[] and presense of '->'
 VV(check_brackets){
   Vec(Tok*,256)st={0};Tok tmp={0};p(st,&tmp);
   i(qt.n,int $=0;Tok*y=q(st);
     $in("[{(",1,p(st,&TK))
-    $in("]})",1,TK.x=y-qt.a;AS("[{("[$]==pop(st)->k%KARW&&"mismatched brackets"))
+    $in("]})",1,AS("[{("[$]==pop(st)->k%KARW&&"mismatched brackets"))
     $('-'==c,AS(y->k&&"arrow at top level");y->k+=KARW)
       //$('{'==y->k,y->x=0)))
     $(';'==c,$('{'==y->k)y->x++));
   AS(1==st.n&&"unpaired open bracket");
 }
+//global,local,arg?
+//struct{int g,l,a;}vars;
+//KaG i
+//KaL i
+//KvG i
+//KvL i
+#if 0
+VV(lift_lambdas){
+  int lv=0;
+  struct{int n;Tok*a;}q2={0,qt.a2};
+  Vec(int,256)st={0};
+  i(r(qt.n,qt.n=0),
+    p(qt,TK);
+    $('{'==c,p(st,qt.n-1))
+    // {x+y}
+    // 01234i
+    // qt
+    // {x+y}n
+    // move definition out to q2
+    $('}'==c,y(pop(st),int n=qt.n-y;memcpyT(q2.a+q2.n,qt.a+y,n);q2.n+=n;qt.n=y;
+      x(qgs.n++,p(q2,KaG,.x=x);p(qt,KvG,.x=x)); // TODO: source location
+  qt.a=q2.a;qt.n=q2.n;
+}
+// 
+VV(renumber_globals){int base=0;qgs.n=0;
+  i(qt.n,$(KasG==c,TK.x=qgs.a[TK.x]=qgs.n++)
+      $(KvG==c,TK.x=qgs.a[TK.x]+base));
+}
+#endif
+
+
 VV(desugar_left_assignment){qt.a[qt.n].k=0;
   i(qt.n,$('<'-c,continue); c='>';int j=i-1,mid=i;
     $(Kid==qt.aj.k)$(')'==qt.aj.k,j=qt.aj.x)AS(!"invalid assignment target");
     AS(in("[{(;-\0",qt.a[j-1].k)&&"left assignment not allowed here");
+    // TODO: a<<b+(3+4)+(5+6) is wrong
     W(!in("]});\0",c)){AS('<'-c&&"left assignment not allowed here");i++;}
-    int a=mid-j,b=1,d=i-mid-1; // abd -> bad -> dba
-    rotateT(qt.a+j,a,b); Tok*m=rotateT(qt.a+j,a+b,d);
-    $(')'==qt.a[i-1].k,qt.a[i-1].x=m-qt.a+1)
+    int a=mid-j,b=1,d=i-mid-1,y=j; // abd -> bad -> dba
+    rotateT(qt.a+j,a,b);rotateT(qt.a+j,a+b,d);
+    j(y,i,$(in("]})",qt.aj.k), ));
+    // TODO: fix all open indices
+    // $(')'==qt.a[i-1].k,qt.a[i-1].x=m-qt.a+1)
     );
 }
-int gensym(void){static int r=1;AS(r<_);R r++;}
-// before: Aid(s[b..+n])
-// after: Aid.x(int), no shadowing
+VV(resolve_names){int lv=0;
+  Vec(struct{int n;u8*a;},1000)qng={0};
+  Vec(struct{int i;u8 args,xyz;},256)st={0};
+  i(r(qt.n,qt.n=0),
+    // [q(st).i .. qng.n) is current frame
+    $('{'==c,p(qt,TK);p(st,qng.n,3,1);i(3,p(qng,1,&"xyz"[i])))
+    $('{'+KARW==c,p(qt,TK);p(st,qng.n);AS('-'-c&&"empty argument list");
+      W(1){$('-'==c,B);AS(Kid==c);q(st).args++;
+        p(qng,TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c;})
+    $('>'==c,i++;$(!st.n,p(qt,KaG,qng.n))p(qt,KaL,qng.n-q(st).i);p(qng,TK.n,s+TK.b))
+    $(Kid==c,int n=-1;$(st.n, // arg/local
+        j_(qng.n,q(st).i,$(qng.aj.n==TK.n&&!memcmp(qng.aj.a,s+TK.b,TK.n),n=j;B)));
+      $(n>=0,p(qt,KvL,.x=n-q(st).i)){ // global
+        j_(st.n?st.a[0].i:qng.n,0,$(qng.aj.n==TK.n&&!memcmp(qng.aj.a,s+TK.b,TK.n),n=j;B));
+        $(n>=0,p(qt,KvG,.x=n));})
+    $('}'==c,p(qt,TK);x(pop(st),qt.a[x.i].x=x.xyz?x.xyz:x.args))
+    p(qt,TK));
+
+
+
 #define X(n,s) p(qn,lv,gensym(),n,s)
-VV(resolve_names){int lv=0;i(qt.n,
+  i(qt.n,
   $('{'==c,lv++;i(3,X(1,&"xyz"[i])))
   $('{'+KARW==c,lv++;i++;W(1){$('-'==c,B)
     $(Kid==c,X(TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c)AS(NOT_IMPLEMENTED)})
@@ -398,14 +449,15 @@ VV(reset);
 int test(int n,u8 src[n+1]){reset();s=src;
   // pf("%s\n\n",s);
   pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");
-  tok(n); //->qt1
+  tok(n); //->qt.a1
   pf("\n%s\n",s);
   bake_literals();
   merge_newlines();
   check_brackets();
-  desugar_left_assignment();
-  // desugar_packed_assignment();
   resolve_names();
+  lift_lambdas();
+  // desugar_left_assignment();
+  // desugar_packed_assignment();
 
   i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
   // i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
@@ -435,11 +487,36 @@ VV(perf){
 int main(void){init_mem();
   // TT(a+<<3);
   // TT(3+a<<5);
+TT(5>>a{a+x});
+
+// base
+TT({{x+y}>>add; 45>>q;123>>z; {{w}>>v; x*v[0] add q}>>mul; x add y mul});
+// expanded
 TT({x;y->x+y}>>L1;
    {w;x;->w}>>L2;
    {w;add;q;x->L2[w]>>v; x*v[0] add q }>>L3; // How to tell add's arity?
-   {L1>>add; 45>>q;123>>w; L3[w;add;q]>>mul; x add y mul add z});
-TT({{x+y}>>add; 45>>q;123>>z; {{->z}>>v; x*v[0] add q}>>mul; x add y mul});
+   {x;y->L1>>add; 45>>q;123>>w; L3[w;add;q]>>mul; x add y mul add z});
+
+TT({2|x1+x2}>>L1;
+   {2|x1}>>L2;
+   {4|L2[x1]>>v1; x4*v1[0] x2 x3 }>>L3; // How to tell add's arity?
+   {2|L1>>v1; 45>>v2;123>>v3; L3[v3;v1;v2]>>v4; x1 v1 x2 v4 v1 v3});
+
+// base (->z comes from mul, not from 123)
+TT({{x+y}>>add; 45>>q;123>>z; {{->z+q}>>v; x*v[0] add q}>>mul; x add y mul});
+/*
+f1.x:xyz?xy f1.v:add;q;z;mul.
+f2.x:xyz?xy.
+f3.x:xyz?zx f3.v:v f3.r:f1.add f1.q.
+f4.x:_ f4.r:f3.z.
+look z->f3
+on xyz lookup if owner=='{' set max arg count
+*/
+TT({{2|x1+x2}>>v1; 45>>v2;123>>v3; {{->z}>>v4; x*v4[0] v1 v2}>>mul; x v1 y mul});
+// explicit args
+TT({x;y->{x;y->x+y}>>add; 45>>q;123>>z;
+    {z;add;q;x->{z;_->z}[z]>>v; x*v[0] add q}[z;add;q]>>mul; x add y mul});
+
   if(0){
 TT(a<<123;a<<a+3+5;{(a;b)<<4 5+8});
 TT({{x+y}>>add; 45>>q;123>>w; {{w}>>v; x*v[0] add q}>>mul; x add y mul add z});
