@@ -279,7 +279,6 @@ char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
 // for brackets x=countof ';', k+KARW=has '->'
 typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,KaG=10,KaL,KvG,KvL,KARW=128 }Kind;
 typedef struct{ u8 k;int x,b,n; }Tok; // kind, begin, length, extra
-typedef struct{int lv,gs,n;u8*a;}Name; // level, gensym, a[n]
 // TODO: how to store tac
 // TODO: how to inline
 // NOTE: Vecs typically reserve a[0] for underflow. use i1() to iterate
@@ -288,7 +287,6 @@ struct{int n;Tok a1[100000],a2[100000],*a;}qt; // tokens // TODO: SoA?
 Vec(A,1000)qs; // stack
 Vec(u64,1000)qf; // function code, packed
 Vec(A,10000)qg; // globals and constants. up to 16384
-Vec(Name,10000)qn; // names
 u8*s;
 
 int calpha_(u c){R c-'a'<26|c-'A'<26|'_'==c;}
@@ -368,12 +366,7 @@ VV(check_brackets){
     $(';'==c,$('{'==y->k)y->x++));
   AS(1==st.n&&"unpaired open bracket");
 }
-//global,local,arg?
-//struct{int g,l,a;}vars;
-//KaG i
-//KaL i
-//KvG i
-//KvL i
+
 #if 0
 VV(lift_lambdas){
   int lv=0;
@@ -391,7 +384,7 @@ VV(lift_lambdas){
       x(qgs.n++,p(q2,KaG,.x=x);p(qt,KvG,.x=x)); // TODO: source location
   qt.a=q2.a;qt.n=q2.n;
 }
-// 
+//
 VV(renumber_globals){int base=0;qgs.n=0;
   i(qt.n,$(KasG==c,TK.x=qgs.a[TK.x]=qgs.n++)
       $(KvG==c,TK.x=qgs.a[TK.x]+base));
@@ -406,19 +399,16 @@ VV(desugar_left_assignment){qt.a[qt.n].k=0;
     // TODO: a<<b+(3+4)+(5+6) is wrong
     W(!in("]});\0",c)){AS('<'-c&&"left assignment not allowed here");i++;}
     int a=mid-j,b=1,d=i-mid-1,y=j; // abd -> bad -> dba
-    rotateT(qt.a+j,a,b);rotateT(qt.a+j,a+b,d);
-    j(y,i,$(in("]})",qt.aj.k), ));
-    // TODO: fix all open indices
-    // $(')'==qt.a[i-1].k,qt.a[i-1].x=m-qt.a+1)
-    );
+    rotateT(qt.a+j,a,b);rotateT(qt.a+j,a+b,d));
 }
+// TODO: this is too complex. if I could unnest beforehand it would be better
+// maybe I can do both at the same time..
 #define X(K,X) {TK.k=K;TK.x=X;}
 #define FOUND(K,J) $(qn.aj.n==TK.n&&!memcmp(qn.aj.a,s+TK.b,TK.n),X(K,J);goto next)
 VV(resolve_names){
   Vec(struct{int n;u8*a;},1000)qn={0};
   Vec(struct{int i;int n;u8 args;u8 xyz;},256)st={0};
-  // [q(st).i .. qn.n) is current frame
-  i(qt.n,
+  i(qt.n, // qn[q(st).i .. qn.n) is current frame
     $('{'==c,p(st,qn.n,i,3,1);i(3,p(qn,1,&"xyz"[i])))
     $('{'+KARW==c,p(st,qn.n,i);i++;AS('-'-c&&"empty argument list");
       W(1){$('-'==c,B);AS(Kid==c);q(st).args++;
@@ -433,12 +423,9 @@ VV(resolve_names){
 VV(clean_assignments){
   Vec(struct{int i;int off;},256)st={0};
   i(r(qt.n,qt.n=0),
-    $('{'==c,p(st,i,TK.x-3);)
     $('{'+KARW==c,TK.x%=KARW;p(qt,TK);p(st,i,0);i++;W('-'-c)i++;continue)
-    $('}'==c,x(pop(st),))
-    $('>'==c,continue)
-    $((KaL==c||KvL==c)&&TK.x>2,TK.x+=q(st).off);
-    p(qt,TK));
+    $('{'==c,p(st,i,TK.x-3);) $('}'==c,pop(st)) $('>'==c,continue)
+    $((KaL==c||KvL==c)&&TK.x>2,TK.x+=q(st).off); p(qt,TK));
 }
 #undef c
 
@@ -480,8 +467,6 @@ VV(perf){
 }
 
 int main(void){init_mem();
-  // TT(a+<<3);
-  // TT(3+a<<5);
 TT(0>>a;{z;a->a};3+a>>a;4>>b;5+b+a>>a);
 TT(5>>a{a+x});
 TT({x,y});
@@ -489,12 +474,11 @@ TT({y});
 TT({z});
 TT({123});
 TT({z;a->a});
+TT(3>>a;{z;a->a};{z;a->a};{z->a};{z;a->a};);
 TT(0>>a);
 TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
 TT({0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a});
   if(0){
-// base
-TT({{x+y}>>add; 45>>q;123>>z; {{w}>>v; x*v[0] add q}>>mul; x add y mul});
 // expanded
 TT({x;y->x+y}>>L1;
    {w;x;->w}>>L2;
@@ -505,6 +489,9 @@ TT({2|x1+x2}>>L1;
    {2|x1}>>L2;
    {4|L2[x1]>>v1; x4*v1[0] x2 x3 }>>L3; // How to tell add's arity?
    {2|L1>>v1; 45>>v2;123>>v3; L3[v3;v1;v2]>>v4; x1 v1 x2 v4 v1 v3});
+
+// base
+TT({{x+y}>>add; 45>>q;123>>z; {{w}>>v; x*v[0] add q}>>mul; x add y mul});
 
 // base (->z comes from mul, not from 123)
 TT({{x+y}>>add; 45>>q;123>>z; {{x->z+q}>>v; x*v[0] add q}>>mul; x add y mul});
@@ -695,5 +682,5 @@ $(op=='/'
 #endif
 #endif
 // TODO: when doing repl don't reset qn and qi
-VV(reset){qi.n=qt.n=qs.n=qf.n=qg.n=qn.n=0;p(qg,A0);p(qn,-1);p(qi,Tg,0);}
+VV(reset){qi.n=qt.n=qs.n=qf.n=qg.n=0;p(qg,A0);p(qi,Tg,0);}
 // vi: ts=2
