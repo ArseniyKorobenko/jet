@@ -277,8 +277,8 @@ char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
 // lits<Ka; Ksyms are actually char values
 // for brackets x=countof ';', k+KARW=has '->'
-typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,KaG,KaL,KvG,KvL,KARW=128 }Kind;
-typedef struct{ u8 k;int b,n;A x; }Tok; // kind, begin, length, extra
+typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,KaG=10,KaL,KvG,KvL,KARW=128 }Kind;
+typedef struct{ u8 k;int x,b,n; }Tok; // kind, begin, length, extra
 typedef struct{int lv,gs,n;u8*a;}Name; // level, gensym, a[n]
 // TODO: how to store tac
 // TODO: how to inline
@@ -299,7 +299,7 @@ u8 cesc(u8 c){AS(c-'\n'&&"unexpected newline");
 #define NUM(a) W(cnum(si)){a=si-'0'+a*10;i++;}
 #define si ({AS(i<=n&&"input string overflow",D(i));s[i];})
 #define si s[i]
-#define X(K,_...) {p(qt,K,b,i-b+1,_);}
+#define X(K,x) {p(qt,K,x,b,i-b+1);}
 #define $in(s,a,_) $(({$=in(s,c);$--&&(a);}),_)
 int tok(int n){AS(s[n]==0);qt.a=qt.a1+1;
   int i=0;
@@ -308,17 +308,17 @@ int tok(int n){AS(s[n]==0);qt.a=qt.a1+1;
     // pf("{%c}",c);
     u8 ops[]="?+-*/<=>&|@\\~,";
     // When calling X(), si points at last char of current token
-    $(calpha_(c),W(calpha_(si)||cnum(si))i++;i--;X(Kid))
+    $(calpha_(c),W(calpha_(si)||cnum(si))i++;i--;X(Kid,0))
     $('0'==c&&'b'==si,i++;W((u)si-'0'<2)i++;
-      $(cnum(si)||calpha_(si),AS(!"expected 0 or 1"));i--;X(Kbits))
+      $(cnum(si)||calpha_(si),AS(!"expected 0 or 1"));i--;X(Kbits,0))
     // $in("+-",),// TODO:parse negative vs minus
     $(cnum(c),double a=c-'0',f=0,e=0;NUM(a);int sf=i,fl=0;
       $('.'==si,i++;fl=1;NUM(f));int se=i,ne=0;
       $('e'==si,i++;c=si;$in("+-",1,ne=$;i++);fl=1;AS(cnum(si)&&"empty exponent");NUM(e));
       i--;$(fl,X(Kfl,aie((a+f*pow(10,sf-se+1))*pow(10,ne?-e:e))))X(Kint,(int)a))
-    $in("-<>","><>"[$]==si,X(c)) // -> << >>
+    $in("-<>","><>"[$]==si,X(c,0)) // -> << >>
     $in("<>!*@","===*@"[$]==si,X(Kop2,$+sizeof(ops)-1)) // <= >= != ** @@
-    $in(";\n'()[]{}.^",1,i--;X(c))
+    $in(";\n'()[]{}.^",1,i--;X(c,0))
     $in(ops,1,i--;X('?'==c?Kop1:Kop2,$))
     $('#'==c,W(si-'\n')i++)
     $('%'==c,$('\\'==si,i++;X(Kch,cesc(si)))X(Kch,si))
@@ -349,7 +349,7 @@ VV(bake_literals){ // Convert literals to As and push to qg
     {r=ma(av[c],n);Tok*y=&TK;i(nr,
       $(Kfl>=c,((u*)pr)[i]=(u)yi.x)
       $(Kch==c,((u8*)pr)[i]=(u8)yi.x)rAi=atok(yi));}
-    n--;y(&TK,p(qt,Ka,y->b,y[n].b+y[n].n-y->b,p(qg,r)));i+=n);
+    n--;y(&TK,p(qt,Ka,p(qg,r),y->b,y[n].b+y[n].n-y->b));i+=n);
 }
 VV(merge_newlines){
   i(r(qt.n,qt.n=0),int $=0;
@@ -412,38 +412,33 @@ VV(desugar_left_assignment){qt.a[qt.n].k=0;
     // $(')'==qt.a[i-1].k,qt.a[i-1].x=m-qt.a+1)
     );
 }
-VV(resolve_names){int lv=0;
-  Vec(struct{int n;u8*a;},1000)qng={0};
-  Vec(struct{int i;u8 args;u8 xyz;},256)st={0};
-  i(r(qt.n,qt.n=0),
-    // [q(st).i .. qng.n) is current frame
-    $('{'==c,p(qt,TK);p(st,qng.n,3,1);i(3,p(qng,1,&"xyz"[i])))
-    $('{'+KARW==c,p(qt,TK);p(st,qng.n);i++;AS('-'-c&&"empty argument list");
-      W(1){$('-'==c,B);AS(Kid==c);q(st).args++;
-        p(qng,TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c;})
-    $('>'==c,i++;$(!st.n,p(qt,KaG,qng.n))p(qt,KaL,qng.n-q(st).i);p(qng,TK.n,s+TK.b))
-    $(Kid==c,int n=-1;$(st.n, // arg/local
-        j_(qng.n,q(st).i,$(qng.aj.n==TK.n&&!memcmp(qng.aj.a,s+TK.b,TK.n),n=j;B)));
-      $(n>=0,p(qt,KvL,.v.x=n-q(st).i)){ // global
-        j_(st.n?st.a[0].i:qng.n,0,$(qng.aj.n==TK.n&&!memcmp(qng.aj.a,s+TK.b,TK.n),n=j;B));
-        $(n>=0,p(qt,KvG,.v.x=n))AS(!"undefined variable");})
-    $('}'==c,p(qt,TK);x(pop(st),qt.a[x.i].x=x.xyz?x.xyz:x.args))
-    p(qt,TK));
-
-
-
-#if 0
-#define X(n,s) p(qn,lv,gensym(),n,s)
+#define X(K,X) {TK.k=K;TK.x=X;}
+#define FOUND(K,J) $(qn.aj.n==TK.n&&!memcmp(qn.aj.a,s+TK.b,TK.n),X(K,J);goto next)
+VV(resolve_names){
+  Vec(struct{int n;u8*a;},1000)qn={0};
+  Vec(struct{int i;int n;u8 args;u8 xyz;},256)st={0};
+  // [q(st).i .. qn.n) is current frame
   i(qt.n,
-  $('{'==c,lv++;i(3,X(1,&"xyz"[i])))
-  $('{'+KARW==c,lv++;i++;W(1){$('-'==c,B)
-    $(Kid==c,X(TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c)AS(NOT_IMPLEMENTED)})
-  $('}'==c,W(q(qn).lv==lv)pop(qn);lv--)
-  $('>'==c,i++;AS(Kid==c);X(TK.n,s+TK.b))
-  $(Kid==c,$(qn.a>j_(1+&q(qn),qn.a,$(j->n==TK.n
-    &&!memcmp(j->a,s+TK.b,TK.n),TK.x=j->gs;B)),
-    AS(!"undeclared variable",D(TK.b)))));
-#endif
+    $('{'==c,p(st,qn.n,i,3,1);i(3,p(qn,1,&"xyz"[i])))
+    $('{'+KARW==c,p(st,qn.n,i);i++;AS('-'-c&&"empty argument list");
+      W(1){$('-'==c,B);AS(Kid==c);q(st).args++;
+        p(qn,TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c;})
+    $('>'==c,i++;$(!st.n,X(KaG,qn.n))X(KaL,qn.n-q(st).i);p(qn,TK.n,s+TK.b))
+    $(Kid==c,$(st.n,j_(qn.n,q(st).i,FOUND(KvL,r(j-q(st).i, // arg/local var
+      x(&q(st).xyz,$(r<3&&*x,*x=amax(*x,r+1))))))); // set xyz nargs
+      j_(st.n?st.a[0].i:qn.n,0,FOUND(KvG,j)); // global var
+      AS(!"undeclared variable"))
+    $('}'==c,x(pop(st),D(x.n)qt.a[x.n].x=x.xyz?:x.args;qn.n=x.i));next:);
+}
+VV(clean_assignments){
+  Vec(struct{int i;int off;},256)st={0};
+  i(r(qt.n,qt.n=0),
+    $('{'==c,p(st,i,TK.x-3);)
+    $('{'+KARW==c,TK.x%=KARW;p(qt,TK);p(st,i,0);i++;W('-'-c)i++;continue)
+    $('}'==c,x(pop(st),))
+    $('>'==c,continue)
+    $((KaL==c||KvL==c)&&TK.x>2,TK.x+=q(st).off);
+    p(qt,TK));
 }
 #undef c
 
@@ -456,16 +451,14 @@ int test(int n,u8 src[n+1]){reset();s=src;
   bake_literals();
   merge_newlines();
   check_brackets();
-  resolve_names();
-  // lift_lambdas();
   // desugar_left_assignment();
   // desugar_packed_assignment();
+  resolve_names();
+  clean_assignments();
+  // lift_lambdas();
 
-  i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%lld",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
+  i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%d",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
   // i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
-  // add_xyz();
-  // mark_decls();
-  // resolve_names();
 
   //i1(qn.n,
 
@@ -489,8 +482,17 @@ VV(perf){
 int main(void){init_mem();
   // TT(a+<<3);
   // TT(3+a<<5);
+TT(0>>a;{z;a->a};3+a>>a;4>>b;5+b+a>>a);
 TT(5>>a{a+x});
-
+TT({x,y});
+TT({y});
+TT({z});
+TT({123});
+TT({z;a->a});
+TT(0>>a);
+TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
+TT({0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a});
+  if(0){
 // base
 TT({{x+y}>>add; 45>>q;123>>z; {{w}>>v; x*v[0] add q}>>mul; x add y mul});
 // expanded
@@ -519,10 +521,8 @@ TT({{2|x1+x2}>>v1; 45>>v2;123>>v3; {{x->z}>>v4; x*v4[0] v1 v2}>>mul; x v1 y mul}
 TT({x;y->{x;y->x+y}>>add; 45>>q;123>>z;
     {z;add;q;x->{z;_->z}[z]>>v; x*v[0] add q}[z;add;q]>>mul; x add y mul});
 
-  if(0){
 TT(a<<123;a<<a+3+5;{(a;b)<<4 5+8});
 TT({{x+y}>>add; 45>>q;123>>w; {{w}>>v; x*v[0] add q}>>mul; x add y mul add z});
-TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
 TX(BaseLib);
 TT(1 2 3;4 4.5 6;1 %x "asdf" 0b101001;"qwer";%c;0b100101101001);AS(M.usage==7*64);
 TX("\n(\n\n;\n;\n\n) {\n}\n[\n;\n;\n]\n\n");
