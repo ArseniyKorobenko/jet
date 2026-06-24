@@ -277,7 +277,7 @@ char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
 // lits<Ka; Ksyms are actually char values
 // for brackets x=countof ';', k+KARW=has '->'
-typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,Ksym='\n',KARW=128 }Kind;
+typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,KaG,KaL,KvG,KvL,KARW=128 }Kind;
 typedef struct{ u8 k;int b,n;A x; }Tok; // kind, begin, length, extra
 typedef struct{int lv,gs,n;u8*a;}Name; // level, gensym, a[n]
 // TODO: how to store tac
@@ -414,24 +414,25 @@ VV(desugar_left_assignment){qt.a[qt.n].k=0;
 }
 VV(resolve_names){int lv=0;
   Vec(struct{int n;u8*a;},1000)qng={0};
-  Vec(struct{int i;u8 args,xyz;},256)st={0};
+  Vec(struct{int i;u8 args;u8 xyz;},256)st={0};
   i(r(qt.n,qt.n=0),
     // [q(st).i .. qng.n) is current frame
     $('{'==c,p(qt,TK);p(st,qng.n,3,1);i(3,p(qng,1,&"xyz"[i])))
-    $('{'+KARW==c,p(qt,TK);p(st,qng.n);AS('-'-c&&"empty argument list");
+    $('{'+KARW==c,p(qt,TK);p(st,qng.n);i++;AS('-'-c&&"empty argument list");
       W(1){$('-'==c,B);AS(Kid==c);q(st).args++;
         p(qng,TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c;})
     $('>'==c,i++;$(!st.n,p(qt,KaG,qng.n))p(qt,KaL,qng.n-q(st).i);p(qng,TK.n,s+TK.b))
     $(Kid==c,int n=-1;$(st.n, // arg/local
         j_(qng.n,q(st).i,$(qng.aj.n==TK.n&&!memcmp(qng.aj.a,s+TK.b,TK.n),n=j;B)));
-      $(n>=0,p(qt,KvL,.x=n-q(st).i)){ // global
+      $(n>=0,p(qt,KvL,.v.x=n-q(st).i)){ // global
         j_(st.n?st.a[0].i:qng.n,0,$(qng.aj.n==TK.n&&!memcmp(qng.aj.a,s+TK.b,TK.n),n=j;B));
-        $(n>=0,p(qt,KvG,.x=n));})
+        $(n>=0,p(qt,KvG,.v.x=n))AS(!"undefined variable");})
     $('}'==c,p(qt,TK);x(pop(st),qt.a[x.i].x=x.xyz?x.xyz:x.args))
     p(qt,TK));
 
 
 
+#if 0
 #define X(n,s) p(qn,lv,gensym(),n,s)
   i(qt.n,
   $('{'==c,lv++;i(3,X(1,&"xyz"[i])))
@@ -442,6 +443,7 @@ VV(resolve_names){int lv=0;
   $(Kid==c,$(qn.a>j_(1+&q(qn),qn.a,$(j->n==TK.n
     &&!memcmp(j->a,s+TK.b,TK.n),TK.x=j->gs;B)),
     AS(!"undeclared variable",D(TK.b)))));
+#endif
 }
 #undef c
 
@@ -455,7 +457,7 @@ int test(int n,u8 src[n+1]){reset();s=src;
   merge_newlines();
   check_brackets();
   resolve_names();
-  lift_lambdas();
+  // lift_lambdas();
   // desugar_left_assignment();
   // desugar_packed_assignment();
 
@@ -503,7 +505,7 @@ TT({2|x1+x2}>>L1;
    {2|L1>>v1; 45>>v2;123>>v3; L3[v3;v1;v2]>>v4; x1 v1 x2 v4 v1 v3});
 
 // base (->z comes from mul, not from 123)
-TT({{x+y}>>add; 45>>q;123>>z; {{->z+q}>>v; x*v[0] add q}>>mul; x add y mul});
+TT({{x+y}>>add; 45>>q;123>>z; {{x->z+q}>>v; x*v[0] add q}>>mul; x add y mul});
 /*
 f1.x:xyz?xy f1.v:add;q;z;mul.
 f2.x:xyz?xy.
@@ -512,7 +514,7 @@ f4.x:_ f4.r:f3.z.
 look z->f3
 on xyz lookup if owner=='{' set max arg count
 */
-TT({{2|x1+x2}>>v1; 45>>v2;123>>v3; {{->z}>>v4; x*v4[0] v1 v2}>>mul; x v1 y mul});
+TT({{2|x1+x2}>>v1; 45>>v2;123>>v3; {{x->z}>>v4; x*v4[0] v1 v2}>>mul; x v1 y mul});
 // explicit args
 TT({x;y->{x;y->x+y}>>add; 45>>q;123>>z;
     {z;add;q;x->{z;_->z}[z]>>v; x*v[0] add q}[z;add;q]>>mul; x add y mul});
@@ -538,7 +540,6 @@ TT("L68""L30""R48""L5""R60""L55""L1""L99""R14""L82">>a;
 #define tk qt.a[ipar].k // current token
 #define ta qt.a[ipar].x // current token
 #define move qt.a[ipar++]
-// typedef enum:u8{ ...,Ka,Kid,Kop1,Kop2,Ksym='\n' }Kind;
 // typedef struct{ Kind k;int b,n;A x; }Tok; // kind, begin, length, extra
 typedef enum:u8{Tg,Tref,Tarr,Tcal}Tkind;
 typedef struct{ Tkind op;u x;A a;u rc; }Tac;
