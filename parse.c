@@ -115,7 +115,7 @@ enum{Au1,Ach,Ai32,Af32,Aob}; // CHECK:Aty
 A A0={0};
 // Au1[n] = 1&px[i/n]>>i%n
 u64 bz[]={[Au1]=1,8,32,32,64}; // bitsize CHECK:Aty
-u coerce_math(u x,u y){u t=amax(x,y);AS(t-Aob);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?Ach:t;} // CHECK:Aty
+u coerce_math(u x,u y){u t=amax(x,y);AS(t-Aob);R t==Af32?t:t==Au1?Ai32:x==Ach&&y==Ach?Ai32:x==Ach||y==Ach?:t;} // CHECK:Aty
 u64 b(u x){R (1ull<<x)-1;} // x bits set
 u64 bitceil(u64 x, u y){R (x+b(y))&~b(y);} // round up to 2**y
 u bitlog(u64 x){R x?64-__builtin_clzll(x-1):0;} // min r: x <= 2**r 
@@ -260,7 +260,6 @@ A arith(u m,A x,A y){ // arithmetic entry point
   $(ax,xav(m,y,x))xvv(m,y,x);
   NI;
 }
-
 A at(A x,A y){AS(!ax);AS(y);u i=ny;
   $(ay,AS(Ai32==ty);R tx==Aob?ac(xAi):tcast(tx,y(i*bz[tx],((u*)px)[y/32]>>y%32)));
   $(Aob==ty,R r(ma(Aob,i),i(ny,rAi=at(x,yAi))));
@@ -289,7 +288,7 @@ struct{int n;Tok a1[100000],a2[100000],*a;}qt; // tokens // TODO: SoA?
 Vec(A,1000)qs; // stack
 Vec(u64,1000)qf; // function code, packed
 Vec(A,10000)qg; // globals and constants. up to 16384
-u8*s;
+u8*src;
 
 int calpha_(u c){R c-'a'<26|c-'A'<26|'_'==c;}
 int cnum(u c){R c-'0'<=9;}
@@ -297,14 +296,14 @@ u8 cesc(u8 c){AS(c-'\n'&&"unexpected newline");
   R y(in("\\\"0strn",c),AS(y&&"unknown escape code");"\\\"\0 \t\r\n"[y-1]);
 }
 #define NUM(a) W(cnum(si)){a=si-'0'+a*10;i++;}
-#define si ({AS(i<=n&&"input string overflow",D(i));s[i];})
-#define si s[i]
+#define si ({AS(i<=n&&"input string overflow",D(i));src[i];})
+#define si src[i]
 #define X(K,x) {p(qt,K,x,b,i-b+1);}
 #define $in(s,a,_) $(({$=in(s,c);$--&&(a);}),_)
-int tok(int n){AS(s[n]==0);qt.a=qt.a1+1;
+int tok(int n){AS(src[n]==0);qt.a=qt.a1+1;
   int i=0;
   W(i<n){ // Kfl,Kint,Kch emit raw values, Kstr number of escapes
-    int b=i,$=0;u8 c=s[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
+    int b=i,$=0;u8 c=src[i++];$('`'==c,c='\''); // ' and ` are interchangeable for now
     // pf("{%c}",c);
     u8 ops[]="?+-*/<=>&|@\\~,";
     // When calling X(), si points at last char of current token
@@ -335,9 +334,9 @@ u av[]={[Kint]=Ai32,Af32,Ach,Aob,Aob,Aob}; // n>1
 u aa[]={[Kint]=Ai32,Af32,Ach,_,_,_}; // n=1
 A atok(Tok t){A r=0;
   $(Kch>=t.k,r=tcast(aa[t.k],t.x))
-  $(Kstr==t.k,r=ma(Ach,t.n-2-t.x);u8*y=s+t.b+1;
+  $(Kstr==t.k,r=ma(Ach,t.n-2-t.x);u8*y=src+t.b+1;
     int j=0;i(nr,((u8*)pr)[j++]='\\'==yi?cesc(y[++i]):yi))
-  $(Kbits==t.k,r=ma(Au1,t.n-2);i(nr,((u*)pr)[i/32]|='1'==s[t.b+2+i]<<i%32))NI;R r;
+  $(Kbits==t.k,r=ma(Au1,t.n-2);i(nr,((u*)pr)[i/32]|='1'==src[t.b+2+i]<<i%32))NI;R r;
 }
 VV(bake_literals){ // Convert literals to As and push to qg
   // TODO: combine (A;A;A). maybe at constant propagation actually?
@@ -379,8 +378,8 @@ VV(desugar_left_assignment){qt.a[qt.n].k=0;
 }
 typedef struct{int n;u8*a;}Str;
 Vec(Str,1000)qn;
-int get_name(Tok t){R !t.n?-1:j_(qn.n,0,$(compareT(qn.aj.n,qn.aj.a,t.n,s+t.b),B));}
-int add_name(Tok t){R p(qn,t.n,s+t.b);}
+int get_name(Tok t){R !t.n?-1:j_(qn.n,0,$(compareT(qn.aj.n,qn.aj.a,t.n,src+t.b),B));}
+int add_name(Tok t){R p(qn,t.n,src+t.b);}
 #define X(K,X) {TK.k=K;TK.x=X;}
 // clobbers locals too, but we can fix them later
 int resolve_globals(void){
@@ -394,7 +393,7 @@ void lift_lambdas(int glob){ // qt.a1-qt.a+qt.a2+2
   struct{int n;Tok*a;}q2={0,qt.a2+1};Vec(int,256)st={0};
   i(r(qt.n,qt.n=0),p(qt,TK);$('{'==c%KARW,p(st,qt.n-1))
     $('}'==c,y(pop(st),int n=qt.n-y;memcpyT(q2.a+q2.n,qt.a+y,n);q2.n+=n;qt.n=y);
-      p(q2,KaG,glob);p(qt,KvG,glob++)));
+      p(q2,KaG,glob);p(q2,';');p(qt,KvG,glob++)));
   memcpyT(q2.a+q2.n,qt.a,qt.n);q2.n+=qt.n;
   qt.a=q2.a;qt.n=q2.n;
 }
@@ -413,10 +412,10 @@ VV(resolve_locals){
     $('{'==c,xyz=TK.x)$('{'+KARW==c,c='{')$('}'==c,xyz=0)
     $((KvL==c||KaL==c)&&TK.x>2,TK.x-=3-xyz));
 }
+// TODO:add local count to '{'
 #undef c
-
 VV(reset);
-int test(int n,u8 src[n+1]){reset();s=src;
+int test(int n,u8 s[n+1]){reset();src=s;
   // pf("%s\n\n",s);
   pf("\n=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n");
   tok(n); //->qt.a1
@@ -426,9 +425,10 @@ int test(int n,u8 src[n+1]){reset();s=src;
   check_brackets();
   // desugar_left_assignment();
   // desugar_packed_assignment();
-  int ng=resolve_globals();
-  lift_lambdas(ng); //->qt.a2
+  int glob=resolve_globals();
+  lift_lambdas(glob); //->qt.a2
   resolve_locals();
+  lift_parens();
   // by this point qt contains all unnested functions in the front, then the
   // top-level instructions.
 
