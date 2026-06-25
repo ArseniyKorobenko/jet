@@ -103,6 +103,11 @@ int in(int n,u8 s[n],u c){R y(i(n,$(s[i]==c,B)),n==y?0:y+1);}
 #define amax(x,y) (x>y?x:y)
 int updiv(int x,int y){R(x+y-1)/y;}
 #define memcpyT(d,s,n) memcpy(d,s,(n)*sizeof(*(s)))
+#define compareT(m,a,n,b) compareu8((m)*sizeof(*(a)),(u8*)a,(n)*sizeof(*(b)),(u8*)b)
+#define rotateT(p,a,b) rotateu8((u8*)p,(a)*sizeof(*(p)),(b)*sizeof(*(p)))
+int compareu8(u m,u8 a[m],u n,u8 b[n]){R m==n&&!memcmp(a,b,m);}
+void rotateu8(u8*p,u a,u b){u8 t[1000];AS(a<arrlen(t));
+  memcpy(t,p,a);memmove(p,p+a,b);memcpy(p+b,t,a);}
 // sizes 64b .. 1gb (1<<6 .. 1<<30) - first few y's unused
 struct{u64 n,usage,y[30],a[1<<12];}M; // y = ptr|rc (ptr%32==0)
 //   vec any any  any  vec
@@ -116,9 +121,6 @@ u64 bitceil(u64 x, u y){R (x+b(y))&~b(y);} // round up to 2**y
 u bitlog(u64 x){R x?64-__builtin_clzll(x-1):0;} // min r: x <= 2**r 
 A setn(A x,u n){R x&~b(32)|n;}
 u64 rng(void){static u64 r=12346;r^=r<<13;r^=r>>7;r^=r<<17;R r;}
-void*rotateu8(u8*p,u a,u b){u8 t[1000];AS(a<arrlen(t));
-  memcpy(t,p,a);memmove(p,p+a,b);memcpy(p+b,t,a);R p+b;}
-#define rotateT(p,a,b) ((typeof(&*(p)))rotateu8((u8*)(p),(a)*sizeof(*(p)),(b)*sizeof(*(p))))
 
 void init_mem(){M.y[29]=bitceil((u64)malloc((1ull<<30)+64),6);*(u64*)M.y[29]=0;} // on startup
 void rbkt(u i,u64 s){M.usage-=1ull<<i;*(u64*)s=M.yi;M.yi=s;} // free bucket
@@ -277,7 +279,7 @@ char ops1[]="+-*/<=>&|@\\~,?", ops2[]="<=>=!=**@@";
 char sym1[]=";\n#'()[]{}.^", sym2[]="-><<>>";
 // lits<Ka; Ksyms are actually char values
 // for brackets x=countof ';', k+KARW=has '->'
-typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,KaG=10,KaL,KvG,KvL,KARW=128 }Kind;
+typedef enum:u8{ Kint=1,Kfl=2,Kch,Kstr,Kbits,Ka,Kid,Kop1,Kop2,KaG=10,KvG,KaL,KvL,KARW=128 }Kind;
 typedef struct{ u8 k;int x,b,n; }Tok; // kind, begin, length, extra
 // TODO: how to store tac
 // TODO: how to inline
@@ -367,31 +369,6 @@ VV(check_brackets){
   AS(1==st.n&&"unpaired open bracket");
 }
 
-#if 0
-VV(lift_lambdas){
-  int lv=0;
-  struct{int n;Tok*a;}q2={0,qt.a2};
-  Vec(int,256)st={0};
-  i(r(qt.n,qt.n=0),
-    p(qt,TK);
-    $('{'==c,p(st,qt.n-1))
-    // {x+y}
-    // 01234i
-    // qt
-    // {x+y}n
-    // move definition out to q2
-    $('}'==c,y(pop(st),int n=qt.n-y;memcpyT(q2.a+q2.n,qt.a+y,n);q2.n+=n;qt.n=y;
-      x(qgs.n++,p(q2,KaG,.x=x);p(qt,KvG,.x=x)); // TODO: source location
-  qt.a=q2.a;qt.n=q2.n;
-}
-//
-VV(renumber_globals){int base=0;qgs.n=0;
-  i(qt.n,$(KasG==c,TK.x=qgs.a[TK.x]=qgs.n++)
-      $(KvG==c,TK.x=qgs.a[TK.x]+base));
-}
-#endif
-
-
 VV(desugar_left_assignment){qt.a[qt.n].k=0;
   i(qt.n,$('<'-c,continue); c='>';int j=i-1,mid=i;
     $(Kid==qt.aj.k)$(')'==qt.aj.k,j=qt.aj.x)AS(!"invalid assignment target");
@@ -427,6 +404,37 @@ VV(clean_assignments){
     $('{'==c,p(st,i,TK.x-3);) $('}'==c,pop(st)) $('>'==c,continue)
     $((KaL==c||KvL==c)&&TK.x>2,TK.x+=q(st).off); p(qt,TK));
 }
+typedef struct{int n;u8*a;}Str;
+Vec(Str,1000)qn;
+int get_name(Tok t){R j_(qn.n,0,$(compareT(qn.aj.n,qn.aj.a,t.n,s+t.b),B));}
+int add_name(Tok t){R p(qn,t.n,s+t.b);}
+// clobbers locals too, but we can fix them later
+VV(resolve_globals){
+  int lv=0;qn.n=0;i(qt.n,
+    $('{'==c%KARW,lv++)$('}'==c,lv--)
+    $('>'==c,i++;$(!lv,X(KaG,add_name(TK))))
+    $(Kid==c,y(get_name(TK),$(y>0,X(KvG,y)))));
+}
+VV(lift_lambdas){
+  struct{int n;Tok*a;}q2={0,qt.a2+1};Vec(int,256)st={0};
+  int glob=1000;
+  i(r(qt.n,qt.n=0),p(qt,TK);$('{'==c%KARW,p(st,qt.n-1))
+    $('}'==c,y(pop(st),int n=qt.n-y;memcpyT(q2.a+q2.n,qt.a+y,n);q2.n+=n;qt.n=y);
+      p(q2,KaG,glob);p(qt,KvG,glob++)));
+  memcpyT(q2.a+q2.n,qt.a,qt.n);q2.n+=qt.n;
+  qt.a=q2.a;qt.n=q2.n;
+}
+VV(resolve_locals){
+
+}
+
+#if 0
+VV(renumber_globals){int base=0;qgs.n=0;
+  i(qt.n,$(KasG==c,TK.x=qgs.a[TK.x]=qgs.n++)
+      $(KvG==c,TK.x=qgs.a[TK.x]+base));
+}
+#endif
+
 #undef c
 
 VV(reset);
@@ -440,9 +448,11 @@ int test(int n,u8 src[n+1]){reset();s=src;
   check_brackets();
   // desugar_left_assignment();
   // desugar_packed_assignment();
-  resolve_names();
-  clean_assignments();
-  // lift_lambdas();
+  //resolve_names();
+  //clean_assignments();
+  resolve_globals();
+  lift_lambdas(); //->qt.a2
+  resolve_locals();
 
   i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%d",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
   // i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
@@ -474,7 +484,7 @@ TT({y});
 TT({z});
 TT({123});
 TT({z;a->a});
-TT(3>>a;{z;a->a};{z;a->a};{z->a};{z;a->a};);
+TT(3>>a>>a;{z;a->a};{z;a->a};{z->a};{z;a->a};);
 TT(0>>a);
 TT(0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a);
 TT({0>>a+5>>a+6+((2+(a>>a+1>>a)>>a)+a)+a});
