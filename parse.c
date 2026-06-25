@@ -368,7 +368,6 @@ VV(check_brackets){
     $(';'==c,$('{'==y->k)y->x++));
   AS(1==st.n&&"unpaired open bracket");
 }
-
 VV(desugar_left_assignment){qt.a[qt.n].k=0;
   i(qt.n,$('<'-c,continue); c='>';int j=i-1,mid=i;
     $(Kid==qt.aj.k)$(')'==qt.aj.k,j=qt.aj.x)AS(!"invalid assignment target");
@@ -378,63 +377,39 @@ VV(desugar_left_assignment){qt.a[qt.n].k=0;
     int a=mid-j,b=1,d=i-mid-1,y=j; // abd -> bad -> dba
     rotateT(qt.a+j,a,b);rotateT(qt.a+j,a+b,d));
 }
-// TODO: this is too complex. if I could unnest beforehand it would be better
-// maybe I can do both at the same time..
-#define X(K,X) {TK.k=K;TK.x=X;}
-#define FOUND(K,J) $(qn.aj.n==TK.n&&!memcmp(qn.aj.a,s+TK.b,TK.n),X(K,J);goto next)
-VV(resolve_names){
-  Vec(struct{int n;u8*a;},1000)qn={0};
-  Vec(struct{int i;int n;u8 args;u8 xyz;},256)st={0};
-  i(qt.n, // qn[q(st).i .. qn.n) is current frame
-    $('{'==c,p(st,qn.n,i,3,1);i(3,p(qn,1,&"xyz"[i])))
-    $('{'+KARW==c,p(st,qn.n,i);i++;AS('-'-c&&"empty argument list");
-      W(1){$('-'==c,B);AS(Kid==c);q(st).args++;
-        p(qn,TK.n,s+TK.b);i++;AS(in(";-",c));i+=';'==c;})
-    $('>'==c,i++;$(!st.n,X(KaG,qn.n))X(KaL,qn.n-q(st).i);p(qn,TK.n,s+TK.b))
-    $(Kid==c,$(st.n,j_(qn.n,q(st).i,FOUND(KvL,r(j-q(st).i, // arg/local var
-      x(&q(st).xyz,$(r<3&&*x,*x=amax(*x,r+1))))))); // set xyz nargs
-      j_(st.n?st.a[0].i:qn.n,0,FOUND(KvG,j)); // global var
-      AS(!"undeclared variable"))
-    $('}'==c,x(pop(st),D(x.n)qt.a[x.n].x=x.xyz?:x.args;qn.n=x.i));next:);
-}
-VV(clean_assignments){
-  Vec(struct{int i;int off;},256)st={0};
-  i(r(qt.n,qt.n=0),
-    $('{'+KARW==c,TK.x%=KARW;p(qt,TK);p(st,i,0);i++;W('-'-c)i++;continue)
-    $('{'==c,p(st,i,TK.x-3);) $('}'==c,pop(st)) $('>'==c,continue)
-    $((KaL==c||KvL==c)&&TK.x>2,TK.x+=q(st).off); p(qt,TK));
-}
 typedef struct{int n;u8*a;}Str;
 Vec(Str,1000)qn;
-int get_name(Tok t){R j_(qn.n,0,$(compareT(qn.aj.n,qn.aj.a,t.n,s+t.b),B));}
+int get_name(Tok t){R !t.n?-1:j_(qn.n,0,$(compareT(qn.aj.n,qn.aj.a,t.n,s+t.b),B));}
 int add_name(Tok t){R p(qn,t.n,s+t.b);}
+#define X(K,X) {TK.k=K;TK.x=X;}
 // clobbers locals too, but we can fix them later
-VV(resolve_globals){
+int resolve_globals(void){
   int lv=0;qn.n=0;i(qt.n,
     $('{'==c%KARW,lv++)$('}'==c,lv--)
     $('>'==c,i++;$(!lv,X(KaG,add_name(TK))))
-    $(Kid==c,y(get_name(TK),$(y>0,X(KvG,y)))));
+    $(Kid==c,y(get_name(TK),$(y>=0,X(KvG,y)))));
+  R qn.n;
 }
-VV(lift_lambdas){
+void lift_lambdas(int glob){ // qt.a1-qt.a+qt.a2+2
   struct{int n;Tok*a;}q2={0,qt.a2+1};Vec(int,256)st={0};
-  int glob=1000;
   i(r(qt.n,qt.n=0),p(qt,TK);$('{'==c%KARW,p(st,qt.n-1))
     $('}'==c,y(pop(st),int n=qt.n-y;memcpyT(q2.a+q2.n,qt.a+y,n);q2.n+=n;qt.n=y);
       p(q2,KaG,glob);p(qt,KvG,glob++)));
   memcpyT(q2.a+q2.n,qt.a,qt.n);q2.n+=qt.n;
   qt.a=q2.a;qt.n=q2.n;
 }
+#define X(K,X) {q(qt).k=K;q(qt).x=X;}
 VV(resolve_locals){
-
+  int lv=0,na=0,xyz=0,open;qn.n=0;
+  i(r(qt.n,qt.n=0),p(qt,TK);
+    $('{'==c,xyz=lv=1;open=qt.n-1;na=3;i(3,p(qn,1,&"xyz"[i])))
+    $('{'+KARW==c,lv=1;open=qt.n-1;i++;AS('-'-c&&"empty argument list");
+      W(1){$('-'==c,B);AS(Kid==c||KvG==c);D(i);add_name(TK);i++;na++;AS(in(";-",c));i+=';'==c;})
+    $('}'==c,qt.a[open].x=xyz?:na;lv=na=xyz=qn.n=0)
+    $(lv&&'>'==c,i++;q(qt)=TK;X(KaL,add_name(TK)))
+    $(lv&&(Kid==c||KvG==c),y(get_name(TK),$(y>=0,X(KvL,y);$(xyz&&y<3,xyz=amax(xyz,y+1)))))
+    AS(Kid-c&&"undeclared variable"));
 }
-
-#if 0
-VV(renumber_globals){int base=0;qgs.n=0;
-  i(qt.n,$(KasG==c,TK.x=qgs.a[TK.x]=qgs.n++)
-      $(KvG==c,TK.x=qgs.a[TK.x]+base));
-}
-#endif
-
 #undef c
 
 VV(reset);
@@ -450,8 +425,8 @@ int test(int n,u8 src[n+1]){reset();s=src;
   // desugar_packed_assignment();
   //resolve_names();
   //clean_assignments();
-  resolve_globals();
-  lift_lambdas(); //->qt.a2
+  int ng=resolve_globals();
+  lift_lambdas(ng); //->qt.a2
   resolve_locals();
 
   i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%d",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
