@@ -409,6 +409,9 @@ VV(resolve_locals){
     $(lv&&'>'==c,i++;q(qt)=TK;X(KaL,add_name(TK)))
     $(lv&&(Kid==c||KvG==c),y(get_name(TK),$(y>=0,X(KvL,y);$(xyz&&y<3,xyz=amax(xyz,y+1)))))
     AS(Kid-c&&"undeclared variable"));
+  xyz=0;i(qt.n,
+    $('{'==c,xyz=TK.x)$('{'+KARW==c,c='{')$('}'==c,xyz=0)
+    $((KvL==c||KaL==c)&&TK.x>2,TK.x-=3-xyz));
 }
 #undef c
 
@@ -423,11 +426,14 @@ int test(int n,u8 src[n+1]){reset();s=src;
   check_brackets();
   // desugar_left_assignment();
   // desugar_packed_assignment();
-  //resolve_names();
-  //clean_assignments();
   int ng=resolve_globals();
   lift_lambdas(ng); //->qt.a2
   resolve_locals();
+  // by this point qt contains all unnested functions in the front, then the
+  // top-level instructions.
+
+
+  // bytecode is:
 
   i(qt.n,pf("\n[%d]{%c}\tk:%d\tb:%d\tn:%d\tx:%d",i,s[TK.b],TK.k,TK.b,TK.n,TK.x));nl;
   // i1(qn.n,pf("%d\t%.*s\n",qn.ai.gs,qn.ai.n,qn.ai.a));
